@@ -353,6 +353,7 @@ a.btn{text-decoration:none}
 .card>.sh:first-child{margin-top:0}
 /* step-6 impeccable #7: one small chevron for folds, not the browser triangle */
 .fold>summary{list-style:none;cursor:pointer;font-size:var(--f-13);font-weight:600;color:var(--ink-2)}.fold>summary::-webkit-details-marker{display:none}
+#ny-form .fold>summary{padding:4px 0}
 .fold>summary::before{content:"\203A";display:inline-block;margin-right:6px;transition:transform .2s}.fold[open]>summary::before{transform:rotate(90deg)} /* step-6 impeccable #6: no blank strip above a card's first heading */
 
 /* Empty state */
@@ -482,6 +483,7 @@ html{-webkit-tap-highlight-color:transparent}
 
 /* Toast */
 #toast{position:fixed;bottom:calc(var(--nav-h) + 12px + var(--safe-b) + var(--kb,0px));left:50%;transform:translateX(-50%) translateY(8px);background:#111827;color:#fff;padding:10px 14px;border-radius:var(--r);font-size:14px;font-weight:400;pointer-events:none;opacity:0;transition:opacity var(--t-toast) var(--ease-out),transform var(--t-toast) var(--ease-out);z-index:300;width:max-content;max-width:calc(100vw - 32px);display:flex;align-items:center;gap:8px;line-height:1.35}
+#sr-say{position:fixed;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 #toast.show{pointer-events:auto}#toast.show.t-bad{cursor:pointer}
 .toast-act{pointer-events:auto;background:none;border:0;color:#93c5fd;font:inherit;font-weight:600;padding:4px 6px;margin:-4px -6px -4px 4px;min-height:32px;cursor:pointer}
 #toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
@@ -1056,7 +1058,7 @@ button.npn-h{cursor:pointer}
 .npn-sel{flex:none;width:132px;height:30px;font-size:16px;padding:0 20px 0 8px;border:1px solid var(--field);border-radius:6px;color:var(--ink);-webkit-appearance:none;-moz-appearance:none;appearance:none;text-overflow:ellipsis;background:var(--surface) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23647488' stroke-width='1.6'/%3E%3C/svg%3E") no-repeat right 7px center}
 .npn-sel.set{border-color:transparent;background-color:var(--ok-bg);color:var(--ok);font-weight:600}
 .npn-sel:disabled{opacity:.6}
-.npo .npn-sel{width:100px}.npo .npn-sel.set{background-color:var(--surface-2);color:var(--ink);font-weight:500}.npo .npn-cat{width:92px}
+.npo .npn-r{gap:4px}.npo .npn-ib{width:28px;height:28px;padding:4px}.npo .npn-sel{width:86px}.npo select.npn-sel{padding:0 17px 0 6px;background-position:right 5px center}.npo .npn-sel.set{background-color:var(--surface-2);color:var(--ink);font-weight:500}.npo .npn-cat{width:92px}
 .npn-txt{display:inline-flex;align-items:center;border-color:transparent;font-size:var(--f-13);color:var(--ink-2);padding:0}
 .npn-ib{flex:none;width:32px;height:32px;border:0;border-radius:50%;background:none;color:var(--accent);padding:6px;display:inline-flex;align-items:center;justify-content:center;cursor:pointer}.npn-ib.ok{color:var(--ok)}.npn-ib:active{background:var(--surface-2)}.npn-ib .ic-s{width:20px;height:20px}
 .npn-in{display:flex;align-items:center;gap:8px;padding:0 0 6px}.npn-reason{flex:1;min-width:0;height:30px;font-size:16px;padding:0 8px;border:1px solid var(--field);border-radius:6px;color:var(--ink);background:var(--surface)}.npn-in .btn{height:30px;min-height:0}
@@ -1336,6 +1338,7 @@ html.kb .lk-svc-strip .lk-svc-title{display:none}
 <div id="nprog"></div>
 <div id="app"><p style="text-align:center;padding:48px 16px;color:var(--ink-2)">Loading…</p></div><!-- QA MOB-15: first paint; the first render replaces it -->
 <div id="toast" role="status" aria-live="polite" aria-atomic="true"></div>
+<div id="sr-say" role="status" aria-live="polite" aria-atomic="true"></div>
 <div id="modal-root"></div>
 <div class="eg-wrap" id="exportGuide" onclick="if(event.target===this)closeExportGuide()" role="dialog" aria-label="How to export from Elvanto">
   <div class="eg-card">
@@ -2281,6 +2284,13 @@ function toast(msg, opts) {
   el.onmouseleave = el.onfocusout = () => { if (el._left) { const ms = el._left; el._left = 0; run(ms); } };
   const dur = o.dur || (o.action ? 5000 : 2500);
   if (tone === 'bad' && !o.dur) { clearTimeout(el._t); el._end = 0; } else run(dur);
+}
+// Words for screen readers only, where the screen already shows it (so no toast). Emptied first: the same words twice are still read.
+function _srSay(msg) {
+  const el = document.getElementById('sr-say');
+  if (!el) return;
+  clearTimeout(el._t); el.textContent = '';
+  el._t = setTimeout(() => { el.textContent = msg; el._t = setTimeout(() => { el.textContent = ''; }, 5000); }, 100); // no name is left behind
 }
 function toastErr(msg) { toast(msg, { tone: 'bad' }); }
 function modal(html, onClose, opts) {
@@ -5742,7 +5752,7 @@ function _leaderHomeNums(trends, lgStats, quad, gs) {
 // DS-Q11 / HC-?6 C: the quad's Attendance by grade as one table, one header row, bare numbers.
 function _homeAttTbl(sc, trends, lgStats, grades, lgOn) {
   const lgG = g => ((lgStats && lgStats.byGrade) || []).find(x => x.grade === g);
-  let h = `<div class="sh">Attendance by grade</div><div class="card" style="padding:8px 12px"><table class="att-tbl"><thead><tr><th scope="col">${esc(_gradeWord())}</th><th scope="col">${esc(L('service'))} seen</th><th scope="col">${esc(L('service'))} wk</th>`
+  let h = `<div class="sh" role="heading" aria-level="2">Attendance by grade</div><div class="card" style="padding:8px 12px"><table class="att-tbl"><thead><tr><th scope="col">${esc(_gradeWord())}</th><th scope="col">${esc(L('service'))} seen</th><th scope="col">${esc(L('service'))} wk</th>`
     + (lgOn ? `<th scope="col">${esc(_lgAbbr())} seen</th><th scope="col">${esc(_lgAbbr())} wk</th>` : '') + '</tr></thead><tbody>';
   for (const g of grades) {
     const st = sc.filter(s => s.grade === g), x = lgG(g);
@@ -5826,7 +5836,7 @@ async function _renderHomeInner(stale, fromCache) {
       + `<button type="button" class="btn btn-ghost btn-sm" style="width:100%;margin-top:0" onclick="go('birthdays')">See all</button></div>${_homeAttTbl(sc, trends, lgStats, grades, lifegroupsOn)}</div></div>`;
     const vg = (stats && stats.byGrade || []).filter(g => g.totalStudents > 0 && (!gs || gs.includes(g.grade)));
     if (_cohorted() && vg.length) {
-      body += '<div class="sh">Connection by grade ' + connTip + '</div><div class="card" style="padding:8px 12px">';
+      body += '<div class="sh" role="heading" aria-level="2" aria-label="Connection by grade">Connection by grade ' + connTip + '</div><div class="card" style="padding:8px 12px">';
       for (const g of vg) {
         const pct = Math.round(g.connectedStudents / g.totalStudents * 100);
         body += `<div style="display:flex;align-items:center;gap:12px;padding:3px 0;border-bottom:1px solid var(--line)">
@@ -5848,7 +5858,7 @@ async function _renderHomeInner(stale, fromCache) {
         return `<div style="flex:1"><div class="pb"><div class="pb-f ${pct >= 80 ? 'fill-g' : pct >= 50 ? 'fill-a' : 'fill-r'}" style="width:${pct}%"></div></div>
           <div style="font-size:var(--f-12);color:var(--ink-2);text-align:right">${con}/${tot} (${pct}%)</div></div>`;
       };
-      body += '<div class="sh">Connection by grade ' + connTip + '</div><div class="card" style="padding:12px">';
+      body += '<div class="sh" role="heading" aria-level="2" aria-label="Connection by grade">Connection by grade ' + connTip + '</div><div class="card" style="padding:12px">';
       body += `<div style="display:flex;align-items:center;gap:12px;padding-bottom:4px;font-size:var(--f-12);font-weight:800;color:var(--ink-3)">
         <div style="width:54px"></div><div style="flex:1;text-align:center">♀ Girls</div><div style="flex:1;text-align:center">♂ Boys</div></div>`;
       for (const gr of grades) {
@@ -5935,7 +5945,7 @@ async function renderHomeFollowup(fromCache) {
   // the user's own pick goes through chooseHomeLeader -> _lkSwitchLeader (the guard).
   let data, out = false;
   // Y11: a failed load says so in this block, with a way to try again.
-  const failed = () => { host.innerHTML = `<div class="sh" style="font-size:var(--f-13)">Follow Up</div><div class="card"><p>Could not load.</p><button type="button" class="btn btn-secondary btn-sm" onclick="renderHomeFollowup()">Try again</button></div>`; };
+  const failed = () => { host.innerHTML = `<div class="sh" role="heading" aria-level="2" style="font-size:var(--f-13)">Follow Up</div><div class="card"><p>Could not load.</p><button type="button" class="btn btn-secondary btn-sm" onclick="renderHomeFollowup()">Try again</button></div>`; };
   if (mine) {
     try { data = await G(`/connections/leader/${mine}/followup`); }
     catch (e) {
@@ -5951,7 +5961,7 @@ async function renderHomeFollowup(fromCache) {
     catch (e) { if (e && e.status === 403) host.innerHTML = ''; else failed(); return; }
     if (!leaders.length) { host.innerHTML = ''; return; }
     const opts = leaders.map(l => `<option value="${l.id}">${esc(l.fullName)}</option>`).join('');
-    host.innerHTML = `<div class="sh" style="font-size:var(--f-13)">Follow Up ${helpTip("These are students who've attended a service or lifegroup recently, but weren't here last service.")}</div>
+    host.innerHTML = `<div class="sh" role="heading" aria-level="2" aria-label="Follow Up" style="font-size:var(--f-13)">Follow Up ${helpTip("These are students who've attended a service or lifegroup recently, but weren't here last service.")}</div>
       <div class="card" style="padding:14px">
         <div style="font-size:var(--f-13);color:var(--ink-2);margin-bottom:8px">Who are you? Pick your name to see the students you follow up this week.</div>
         <select class="fs" id="home-leader-pick" aria-label="Choose your name" onchange="chooseHomeLeader()"><option value="">— Choose your name —</option>${opts}</select>
@@ -5968,7 +5978,7 @@ async function renderHomeFollowup(fromCache) {
   // serviceDayOfWeek (§5, phase 6b) drives both the word and _fridayLabel()'s date math.
   const svcTitle = 'Not Seen Last ' + _serviceDayName() + (data.latestSvcDate ? ` (${_fridayLabel(data.latestSvcDate)})` : '');
   const grpTitle = 'Not At A ' + L('smallGroup') + ' Last Week' + (data.latestGrpDate ? ` (ending ${_fridayLabel(data.latestGrpDate)})` : '');
-  let h = `<div class="sh" style="font-size:var(--f-13)"><span>Follow Up · ${esc(data.leader.fullName)} ${helpTip("These are students who've attended a service or lifegroup recently, but weren't here last service.")}</span></div><div style="display:flex;align-items:center;gap:6px;margin-bottom:8px">${changeBtn}${_smsTplBtn()}</div>`;
+  let h = `<div class="sh" style="font-size:var(--f-13)"><span><span role="heading" aria-level="2">Follow Up · ${esc(data.leader.fullName)}</span> ${helpTip("These are students who've attended a service or lifegroup recently, but weren't here last service.")}</span></div><div style="display:flex;align-items:center;gap:6px;margin-bottom:8px">${changeBtn}${_smsTplBtn()}</div>`;
   // _homeBirthdaysCtx: null suppresses the card (admin/oversight); an array is
   // the grade/quad-scoped list; undefined falls back to the leader-scoped
   // `data.birthdays` (role='leader'). See its doc comment near _revalidateHome.
@@ -7677,7 +7687,7 @@ function _stuCount() { return _stuView() === 'all' ? `${_visStudents().length} o
 function renderStudentView() {
   const u = S.user, v = _stuView();
   const seg = (k, label) => `<button type="button" aria-pressed="${v === k}" onclick="_stuSetView('${k}')">${label}</button>`;
-  let body = `<div class="ph stu-ph"><div class="ph-title">Students</div><span>${_smsTplBtn()}</span>${_gsBar('students')}</div>
+  let body = `<div class="ph stu-ph"><div class="ph-title" role="heading" aria-level="1">Students</div><span>${_smsTplBtn()}</span>${_gsBar('students')}</div>
     <div class="gs-seg view" role="group" aria-label="View">${seg('mine', 'My connections')}${seg('health', 'Health')}${seg('all', 'All')}</div>`;
   if (v === 'mine' && u.role !== 'leader') {
     const leaders = Cache.getStale('/leaders') || [], cur = _stuLeaderId();
@@ -12709,10 +12719,10 @@ function renderNewYouth() {
       <div class="fg"><label class="fl" for="ny-dob">Date of birth</label><input class="fi" id="ny-dob" value="${esc(k.dobText != null ? k.dobText : _nyDobShow(k.dob))}" inputmode="numeric" placeholder="DD/MM/YYYY" maxlength="10" autocomplete="off" aria-describedby="ny-dob-err" oninput="_nyDobInput(this)"><div class="fl" id="ny-dob-err" role="alert" style="color:var(--bad)"></div></div>
       ${input('school', 'School')}${input('mobile', 'Mobile', 'type="tel" inputmode="tel"')}
       <details class="fold" id="ny-addr"><summary>Address (optional)</summary>
-        <div class="fg"><input class="fi" id="ny-street" placeholder="Street" value="${esc(addr.street || '')}"></div>
-        <div class="fg"><input class="fi" id="ny-suburb" placeholder="Suburb" value="${esc(addr.suburb || '')}"></div>
-        <div class="fg"><input class="fi" id="ny-state" placeholder="State" value="${esc(addr.state || ((S.settings && S.settings.ministryConfig && S.settings.ministryConfig.elvanto) || {}).state || '')}"></div>
-        <div class="fg"><input class="fi" id="ny-postcode" placeholder="Postcode" inputmode="numeric" pattern="[0-9]*" maxlength="4" value="${esc(addr.postcode || '')}" aria-describedby="ny-postcode-err" onblur="_nyBlur(this)"><div class="fl" id="ny-postcode-err" role="alert" style="color:var(--bad)"></div></div>
+        <div class="fg"><input class="fi" id="ny-street" placeholder="Street" value="${esc(addr.street || '')}" aria-label="Street"></div>
+        <div class="fg"><input class="fi" id="ny-suburb" placeholder="Suburb" value="${esc(addr.suburb || '')}" aria-label="Suburb"></div>
+        <div class="fg"><input class="fi" aria-label="State" id="ny-state" placeholder="State" value="${esc(addr.state || ((S.settings && S.settings.ministryConfig && S.settings.ministryConfig.elvanto) || {}).state || '')}"></div>
+        <div class="fg"><input class="fi" id="ny-postcode" placeholder="Postcode" inputmode="numeric" pattern="[0-9]*" maxlength="4" value="${esc(addr.postcode || '')}" aria-label="Postcode" aria-describedby="ny-postcode-err" onblur="_nyBlur(this)"><div class="fl" id="ny-postcode-err" role="alert" style="color:var(--bad)"></div></div>
       </details>
       <details class="fold"><summary>Medical (optional)</summary>
         ${ticks('ny-allergy', NY_ALLERGIES, k.allergies)}${ticks('ny-condition', NY_CONDITIONS, k.conditions)}
@@ -12726,7 +12736,7 @@ function renderNewYouth() {
       <p class="fl">The student has texted or called their parent to say where they are.</p>
     </div>
     ${NY.error ? `<div class="card" id="ny-err"><p style="color:var(--bad)">${esc(NY.error)}</p></div>` : ''}
-    <button class="btn btn-primary btn-full" id="ny-send" type="submit">Send</button></div>
+    <button class="btn btn-primary btn-full" id="ny-send" type="submit" onmousedown="event.preventDefault()" onclick="this.focus({preventScroll:true})">Send</button></div>
     </form>`));
   _nyEarlyCheck(); // L5 B1: a redraw with the three fields in (Back to the form after a failed send) makes a fresh early row
   // setApp keeps the scroll position, and a failed send leaves the host at the bottom: bring the card into view.
@@ -12749,11 +12759,10 @@ async function nySend(ev, send) {
   }
   if (!send && !p.host) { _nyPickHost(() => nySend()); return; }
   const dobBad = send ? '' : _nyDobProblem((document.getElementById('ny-dob') || {}).value, _nyToday());
-  if (dobBad) { toast(dobBad); return; }
   const need = [['firstName', 'first name'], ['gender', 'gender'], ['grade', 'grade'], ['lastName', 'last name'], // L5 N1: form order
     ['dob', 'date of birth'], ['school', 'school'], ['mobile', 'student mobile'],
-    ['parentFirst', 'parent first name'], ['parentLast', 'parent last name'], ['parentMobile', 'parent mobile']].filter(([f]) => !p[f]);
-  if (need.length) { if (!send) _nyMarkMissing(need); toast('Add the ' + need[0][1]); return; } // L5 T18 CI-Q5: every missing field marked
+    ['parentFirst', 'parent first name'], ['parentLast', 'parent last name'], ['parentMobile', 'parent mobile']].filter(([f]) => !p[f] || (f === 'dob' && dobBad));
+  if (need.length) { if (!send) _nyMarkMissing(need, dobBad); toast(need[0][0] === 'dob' && dobBad ? dobBad : 'Add the ' + need[0][1]); return; } // L5 T18 CI-Q5: every missing field marked
   if (!send) { const bad = Object.values(_nyFieldMsgs({ ...p, postcode: p.address ? p.address.postcode : '' }).block)[0]; if (bad) { _nyShowMsgs(); toast(bad); const f = document.querySelector('[aria-invalid="true"]'); if (f) { f.focus(); if (f.scrollIntoView) f.scrollIntoView({ block: 'center' }); } return; } }
   // F-34: offline: nothing is sent and the form stays as typed.
   if (typeof navigator !== 'undefined' && navigator.onLine === false) { toast("You're offline. Nothing was sent.", 5000); return; }
@@ -12854,16 +12863,17 @@ function _nyInput(ev) {
     t.setAttribute('aria-invalid', 'false');
     const out = document.getElementById(t.id + '-err'); if (out) out.textContent = '';
   }
+  if (t && /^ny-(mobile|parentMobile)$/.test(t.id) && toAuMobile(t.value)) _nyShowMsgs(); // a whole number: the same-mobile line shows before Send is tapped
   if (!NY.sending && !NY.result && !NY.unknown) NY.keep = { ..._nyRead(), dobText: (document.getElementById('ny-dob') || {}).value || '' };
   _nyEarlyCheck();
 }
 // CI-Q5: mark every missing field, scroll to the first; focus it only on a fine pointer (LT-Q4; no keyboard pop on a phone).
-function _nyMarkMissing(miss) {
+function _nyMarkMissing(miss, dobBad) {
   let first = null;
   miss.forEach(([f, label]) => {
     const el = document.getElementById('ny-' + f), out = document.getElementById('ny-' + f + '-err');
     if (el) { el.setAttribute('aria-invalid', 'true'); first = first || el; }
-    if (out) out.textContent = 'Add the ' + label + '.';
+    if (out) out.textContent = f === 'dob' && dobBad ? dobBad : 'Add the ' + label + '.';
   });
   if (!first) return;
   if (first.scrollIntoView) first.scrollIntoView({ block: 'center' });
@@ -13965,6 +13975,7 @@ function _stHtml(state, text, opts) {
 function _lkPill() {
   let n = 0;
   try { n = _lkQGet().filter((it) => it.kind !== 'identity').length; } catch (e) {}
+  if (n && typeof navigator !== 'undefined' && navigator.onLine === false) return _stHtml('bad', n + ' not sent · no signal', LINK.red ? { onclick: '_lkRetry()' } : { live: true });
   if (LINK.red && n) return _stHtml('bad', 'Not sent. Tap to retry.', { onclick: '_lkRetry()' });
   const off = !!(LINK.status && LINK.status.console && LINK.status.console.online === false);
   if (n) return _stHtml('wait', n + ' waiting to send', { offline: off, live: true });
@@ -14100,7 +14111,10 @@ function _lkTick() {
   if (S.page === 'link-intake') _ikReload(); // T4: the list and the open family (10 s while something is Pending)
 }
 try {
-  window.addEventListener('online', () => { if (S.user) _lkFlush(); });
+  // The signal went or came back: only the status line and the door's rows (never the Flow steps search box, which has the keyboard).
+  const sig = () => { const el = S.user && document.getElementById('lk-st'); if (el) el.innerHTML = _lkPill(); if (el && S.page === 'link-checkin') _lkListPaint(); };
+  window.addEventListener('online', () => { if (S.user) _lkFlush(); sig(); });
+  window.addEventListener('offline', sig);
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') { _lkTickStop(); return; }
     if (!S.user) return;
@@ -14399,6 +14413,13 @@ function _lkSetSearch(v) {
   LINK.q.search = v;
   if (LINK.searchT) clearTimeout(LINK.searchT);
   LINK.searchT = setTimeout(() => { LINK.searchT = null; _lkListPaint(); }, 80);
+  clearTimeout(LINK.sayT);
+  LINK.sayT = setTimeout(_lkSayNone, 700);
+}
+// Typing stopped on a name nobody has: say the line the list shows (read off the page, so the two never differ).
+function _lkSayNone() {
+  const h = S.page === 'link-checkin' && _foldName(LINK.q.search) && document.querySelector('#lk-list>.lk-hint');
+  if (h) _srSay(h.textContent);
 }
 // Search matches every typed word, in any order.
 function _lkFilter(list, q) {
@@ -14515,8 +14536,8 @@ function _lkCheck(pid, type) {
     setTimeout(() => { if (LINK.doorAt === at) LINK.doorHeld = null; _lkRefreshView(); }, 720);
     delete LINK.refusals[svc + ':' + pid];
     const q = _lkQGet(), i = _lkQueuedIdx(q, svc, pid);
-    if (i >= 0 && _lkTakeBack(q[i], { _s: svc, _p: pid })) return;
-    if (i >= 0) { q.splice(i, 1); _lkQSet(q); _lkRefreshView(); return; }
+    if (i >= 0 && _lkTakeBack(q[i], { _s: svc, _p: pid })) { _lkUndone(pid); return; }
+    if (i >= 0) { q.splice(i, 1); _lkQSet(q); _lkRefreshView(); _lkUndone(pid); return; }
     const payload = type === 'checkIn' ? { serviceTimeId: svc, serviceId: s.serviceId, personId: pid } : { serviceTimeId: svc, personId: pid };
     const id = _lkUuid();
     _lkPush({ kind: 'action', id, type, payload, note: null, leaderId: getMyLeaderId() || null }, true);
@@ -14591,8 +14612,8 @@ function _lkUndo(pid, fromToast) { // the toast's Undo is deliberate: it may que
     LINK.doorHeld = null; // F-02: a deliberate Undo ends the 700 ms hold on that row
     _lkDoorRefocus();
     const svc = LINK.svc, q = _lkQGet(), i = _lkQueuedIdx(q, svc, pid);
-    if (i >= 0 && _lkTakeBack(q[i], { _s: svc, _p: pid })) return;
-    if (i >= 0) { q.splice(i, 1); _lkQSet(q); _lkRefreshView(); return; }
+    if (i >= 0 && _lkTakeBack(q[i], { _s: svc, _p: pid })) { _lkUndone(pid); return; }
+    if (i >= 0) { q.splice(i, 1); _lkQSet(q); _lkRefreshView(); _lkUndone(pid); return; }
     const d = LINK.people[svc];
     const p = d && [].concat(d.people || [], d.leaders || []).find((x) => x.personId === pid);
     const a = p && p.action;
@@ -14600,7 +14621,14 @@ function _lkUndo(pid, fromToast) { // the toast's Undo is deliberate: it may que
     const lid = getMyLeaderId() || null;
     if (a.type === 'checkIn') _lkPush({ kind: 'undo', id: a.id, leaderId: lid, newId: _lkUuid(), _s: svc, _p: pid }, true);
     else _lkPush({ kind: 'cancel', id: a.id, leaderId: lid, _s: svc, _p: pid }, true);
+    _lkUndone(pid);
   } catch (e) {}
+}
+// After the queue is written, never before (nothing here may stop an Undo): this person's Undo toast goes, and a screen reader hears it.
+function _lkUndone(pid) {
+  const t = LINK.toast, d = LINK.people[LINK.svc], p = d && [].concat(d.people || [], d.leaders || []).find((x) => x.personId === pid);
+  if (t && t.svc === LINK.svc && t.pid === pid) { if (LINK.toastT) clearTimeout(LINK.toastT); LINK.toast = null; LINK.toastT = null; _lkToastDraw(); }
+  _srSay('Undone: ' + ((p && p.name) || ''));
 }
 // "Pick a service" sheet (mockup frame 2). then = 'leaders' opens the leader sheet after.
 function _lkPickService(then) {
@@ -20912,7 +20940,7 @@ boot();
 // or taps still in the link queue. Busy -> one "Update ready" button, and a reload on the next hide once idle.
 let _swReloading = false, _swWaiting = false;
 // Y1-2: this page's build; the same value as public/sw.js CACHE (a test fails the ship when they differ).
-const BUILD = 'ysc-v240';
+const BUILD = 'ysc-v241';
 // A higher cache number than BUILD means a newer build took over, so this page is old. No ysc- name (storage cleared) = not stale: never a reload loop.
 function _swStale(keys) {
   const n = (k) => { const m = /^ysc-v(\d+)$/.exec(k); return m ? Number(m[1]) : 0; };

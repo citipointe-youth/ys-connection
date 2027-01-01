@@ -73,7 +73,7 @@ describe('L4 T11 calm Home', () => {
   });
   it('T5 admin/oversight order: tiles row, quick tiles, Follow Up, New people, Needs attention, Connection, Youth by quad, Lifegroups by quad', () => {
     const at = (x: string) => { const i = HOME.indexOf(x); expect(i, x).toBeGreaterThan(-1); return i; };
-    const order = ['_homeTilesRow(u)', 'class="qa-grid"', 'if (!quad) body += nn + followup + np + attn;', "'<div class=\"sh\">Connection by grade ' + connTip", "' by quad</div><div style=\"display:grid", "L('smallGroupPlural') + ' by quad</div>"].map(at);
+    const order = ['_homeTilesRow(u)', 'class="qa-grid"', 'if (!quad) body += nn + followup + np + attn;', "aria-label=\"Connection by grade\">Connection by grade ' + connTip", "' by quad</div><div style=\"display:grid", "L('smallGroupPlural') + ' by quad</div>"].map(at);
     expect(order).toEqual([...order].sort((x, y) => x - y));
     expect(HOME).not.toContain('if (!quad) body += followup;');
   });
