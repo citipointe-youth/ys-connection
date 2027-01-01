@@ -68,6 +68,15 @@ describe('1 a row Undo takes its toast with it', () => {
   });
 });
 
+it('7 a sign-out empties the spoken line at once, and it stays empty', () => {
+  vi.useFakeTimers();
+  const el = ((globalThis as any).__say = { textContent: '' });
+  const f = loadFns(['_srSay', '_npReset'], "const document = { getElementById: (id) => id === 'sr-say' ? globalThis.__say : null }; function _npBanDraw() {} let NP = {};") as any;
+  f._srSay('Undone: Ava Sample'); vi.advanceTimersByTime(100); expect(el.textContent).toBe('Undone: Ava Sample');
+  f._npReset(); expect(el.textContent).toBe(''); vi.advanceTimersByTime(6000); expect(el.textContent).toBe('');
+  f._srSay('Undone: Ava Sample'); f._npReset(); vi.advanceTimersByTime(200); expect(el.textContent).toBe(''); // signed out before it was spoken
+});
+
 describe('2 no signal', () => {
   it('says not sent only with something waiting; after four failures it is still the retry button; online is as before', () => {
     const f = door(() => Promise.reject(new Error('x')), false);

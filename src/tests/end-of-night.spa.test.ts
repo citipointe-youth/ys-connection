@@ -60,7 +60,7 @@ const PRE = `
 `;
 const NAMES = ['_npNight', '_npOd', '_npOdWindow', '_npOdReplaces', '_npNightRow', '_npNightWho', '_npNightLeaders', '_npNightRowHtml', '_npNightHtml', '_npNightSave', '_npNightPick', '_npNightUndo',
   '_npOdRows', '_npOdStepNo', '_lkFirstLast', '_npOdGroups', '_npOdRowHtml', '_npOdHtml', '_npOdToggle', '_npOdAssign', '_npOdComplete', '_npOdTick', '_npOdCat', '_npOdInText', '_npOdInDone',
-  '_npNightDraw', '_npHomeDraw', '_npReset', '_npOdToday', '_lkDay', 'fmtDay', '_lkRefreshView', '_npNightLeadersLoad', '_npOdFlowsLoad', '_npNightMs', '_npNightStart', '_npNightStop', '_npNightTick', '_lkComplete'];
+  '_npNightDraw', '_npHomeDraw', '_npReset', '_srSay', '_npOdToday', '_lkDay', 'fmtDay', '_lkRefreshView', '_npNightLeadersLoad', '_npOdFlowsLoad', '_npNightMs', '_npNightStart', '_npNightStop', '_npNightTick', '_lkComplete'];
 const EXTRA = ['NP', 'LINK', 'EL', 'POSTS', 'TOASTS', 'CDEL', 'QUEUE', 'S'];
 function mk() {
   const f = loadFns(NAMES, PRE + `function setT(t, now) { TODAY = t; NOW = now; } function setF(v) { FAIL = v; } function setMe(v) { ME = v; } function setBoss(v) { BOSS = v; } function hold(p) { HOLD = p; } function getf(fn) { GETF = fn; } function act(a) { ACT = a; } var __Date = Date.now; Date.now = () => NOW;`, [...NAMES, ...EXTRA, 'setT', 'setF', 'setMe', 'setBoss', 'hold', 'getf', 'act', 'getNP']);

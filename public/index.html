@@ -13037,7 +13037,7 @@ function _npBanDraw() {
   _npBanDraw.t = setTimeout(_npBanDraw, left);
 }
 // L5 I1: logout drops the bar and every new-people read, so the next login on this phone sees none of it.
-function _npReset() { clearTimeout(_npBanDraw.t); clearTimeout(NP.t); const t = document.getElementById('toast'); if (t && t.onclick && /<button/.test(t.innerHTML)) t.onclick(); /* a name toast (the ones with an Undo) does not outlive the login */ const el = document.getElementById('np-ban'); if (el) el.remove(); NP = { sum: null, stats: null, ban: null }; }
+function _npReset() { _srSay(''); /* no name for a screen reader after a sign-out either */ clearTimeout(_npBanDraw.t); clearTimeout(NP.t); const t = document.getElementById('toast'); if (t && t.onclick && /<button/.test(t.innerHTML)) t.onclick(); /* a name toast (the ones with an Undo) does not outlive the login */ const el = document.getElementById('np-ban'); if (el) el.remove(); NP = { sum: null, stats: null, ban: null }; }
 // A reload inside the 3 min: Home and the card bring the bar back (no boot hook: the shared area is frozen).
 function _npBanRestore() {
   if (NP.ban || _npNight()) return; // night mode has no Let go bar
