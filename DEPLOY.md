@@ -57,12 +57,12 @@ update app_settings set ministry_config = jsonb_set(ministry_config #- '{roles,e
 **Rollback below bus/remove-fixed-leaders (d8448fa; 0026 is also not additive, it dropped `bus_leader_prefs.fixed_vehicle_id`)**: before an Instant Rollback to a build older than 0026, the owner also runs in the Supabase SQL editor: `alter table bus_leader_prefs add column if not exists fixed_vehicle_id uuid;` (any such target is also below 0044, so run the bc18 SQL above too).
 
 <!-- live -->
-- master sha: 5967b50 (feat/remember-phone)
-- last ship: 2026-12-31 20:53 EAST
+- master sha: 37f10ab (fix/ux-seven)
+- last ship: 2027-01-01 10:54 EAST
 - migration: 0080
-- SW version: ysc-v240
+- SW version: ysc-v241
 - promote: auto (Vercel promotes every master build); check /health after the build
-- pending branches: feat/rp-fixes feat/rp-phones 
+- pending branches: none
 <!-- /live -->
 
 **10 Dec 2026 fix round (fix/ys-1210, ysc-v207 to v209, 0072 + 0073):** both migrations only add new tables (`routing_usage`, `link_declined_leaders`, RLS on); an Instant Rollback to ysc-v206 needs no SQL (the tables sit unused). Snapshot prod before the push as usual. After deploy: `/sw.js` ysc-v209 (now v210), `/health` schema 0073, `POST /link/admin/leaders-missing/x` and `POST /intake/new-people/x/reassign` give JSON 401.
