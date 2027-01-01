@@ -1,5 +1,6 @@
 // Y3b: the SPA's dates and consent words follow the location's settings (structure.timeZone, serviceDayOfWeek,
 // consentCutoff). Extract-and-run: the REAL functions from public/index.html.
+import './helpers/clock-2026';
 import { describe, it, expect } from 'vitest';
 import { loadFns, loadIndexHtml, extractFn, SITE_TIME_FNS, SITE_TIME_CONSTS } from './helpers/extract-fn';
 import { brisbaneToday, brisbaneHHMM, instantOf, addDays } from '../services/link-rules';

@@ -1,5 +1,6 @@
 // L2-SPA hub half (Tasks 7-13): declines follow the server, step-0 question, date + This week, Refresh scope, calm copy,
 // Visitor on the no-parent flag, unclear age. Fictional names only.
+import './helpers/clock-2026';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { extractFn, loadFns, loadIndexHtml } from './helpers/extract-fn';
 import { DECLINED_REFUSAL } from '../services/link-intake.service';

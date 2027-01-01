@@ -1,3 +1,4 @@
+import './helpers/clock-2026';
 import { describe, it, expect, vi } from 'vitest';
 import { extractFn, loadFns, loadIndexHtml } from './helpers/extract-fn';
 import { buildContainer } from '../container';

@@ -1,5 +1,6 @@
 // T4 Intake + Consents SPA (spec 2026-10-13-intake-consent-app-spec.md §7, §10, §11, §12 item 4). Extract-and-run: the
 // REAL functions from public/index.html run against small stubs (localStorage, API, modal). No server.
+import './helpers/clock-2026';
 import { describe, it, expect } from 'vitest';
 import { loadIndexHtml, extractFn, SITE_TIME_SRC } from './helpers/extract-fn';
 

@@ -1,4 +1,5 @@
 // Fix round 16 Oct 2026, lane G1 (intake + admin link page). Extract-and-run: the REAL functions from public/index.html.
+import './helpers/clock-2026';
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { loadFns, loadIndexHtml } from './helpers/extract-fn';
 

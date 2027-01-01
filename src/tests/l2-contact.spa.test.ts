@@ -1,4 +1,5 @@
 // L2-SPA: contact line, contact dot, DNC routing, No consent mark (Tasks 1, 2, 3, 5, 6).
+import './helpers/clock-2026';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { extractFn, loadFns, loadIndexHtml } from './helpers/extract-fn';
 

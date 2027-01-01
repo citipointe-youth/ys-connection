@@ -1,4 +1,5 @@
 // UX batch 2026-10-12 (Y2a): the pure parts of the link screens, run from the REAL page source (extract-and-evaluate).
+import './helpers/clock-2026';
 import { describe, it, expect } from 'vitest';
 import { loadFns, loadIndexHtml, extractFn } from './helpers/extract-fn';
 

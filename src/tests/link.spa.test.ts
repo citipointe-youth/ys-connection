@@ -1,5 +1,6 @@
 // Elvanto link SPA (plan Tasks F1.1–F1.4). Extract-and-run: the REAL functions from public/index.html run against
 // small stubs (localStorage, API, modal). No server: /link routes are stubbed with the spec's response shapes.
+import './helpers/clock-2026';
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { loadIndexHtml, extractFn, loadFns, SITE_TIME_SRC, withPlain } from './helpers/extract-fn';
 
