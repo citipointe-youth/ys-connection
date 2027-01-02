@@ -579,10 +579,11 @@ describe('How to use (2 Jan 2027)', () => {
   it('never on a wide screen, when already seen, or over an open sheet', () => {
     for (const o of [{ phone: false }, { seen: true }, { sheet: true }]) { const f = mk(o); f._busHowToFirst(); expect(f.__s().m).toHaveLength(0); }
   });
-  it('five steps; the pictures cannot be tapped and are hidden from screen readers', () => {
+  it('six steps, adding students first and driving fourth; the pictures cannot be tapped and are hidden from screen readers', () => {
     const f = mk(); f.busHowTo(); const h = f.__s().m[0][0];
-    expect(h.match(/<li>/g)).toHaveLength(5); expect(h.match(/class="how-pic" inert aria-hidden="true"/g)).toHaveLength(5); expect(h.match(/how-tap/g)).toHaveLength(5);
+    expect(h.match(/<li>/g)).toHaveLength(6); expect(h.match(/class="how-pic" inert aria-hidden="true"/g)).toHaveLength(6); expect(h.match(/how-tap/g)).toHaveLength(6);
     for (const w of ["I'm driving tonight", 'Add a car', 'Log &amp; navigate', 'Got it']) expect(h).toContain(w);
+    const at = ['add a student', 'Add a car', 'move a student', 'driving tonight', 'navigate', 'when they are home'].map((w) => h.indexOf(w)); expect(at).toEqual([...at].sort((x, y) => x - y)); expect(at[0]).toBeGreaterThan(-1);
   });
 });
 
