@@ -25,26 +25,19 @@ export interface FollowupStudent {
   parentName?: string | null; // rev 31
 }
 
-// True if the student's birthday (month + day, year ignored) lands in the
-// Mon–Sun week containing `today`. Iterating the 7 days of the week makes this
-// correct across month/year boundaries.
-export function isBirthdayInWeek(dob: string | null, today: Date): boolean {
-  if (!dob) return false;
-  const parts = String(dob).slice(0, 10).split('-');
-  if (parts.length !== 3) return false;
-  const bMonth = Number(parts[1]);
-  const bDay = Number(parts[2]);
-  if (!bMonth || !bDay) return false;
+// Next birthday on or after `today` (month + day, year ignored), or null. 29 Feb rolls to 1 Mar, as on the Birthdays page.
+function nextBirthday(dob: string | null, today: Date): Date | null {
+  const [, m, d] = String(dob ?? '').slice(0, 10).split('-').map(Number);
+  if (!m || !d) return null;
   const base = new Date(today.getFullYear(), today.getMonth(), today.getDate());
-  const mondayOffset = (base.getDay() + 6) % 7; // 0 = Monday
-  const monday = new Date(base);
-  monday.setDate(base.getDate() - mondayOffset);
-  for (let i = 0; i < 7; i++) {
-    const day = new Date(monday);
-    day.setDate(monday.getDate() + i);
-    if (day.getMonth() + 1 === bMonth && day.getDate() === bDay) return true;
-  }
-  return false;
+  const when = new Date(base.getFullYear(), m - 1, d);
+  return when < base ? new Date(base.getFullYear() + 1, m - 1, d) : when;
+}
+
+// True if the next birthday is today or within the 6 days after. The page has a copy (_isBirthdayInWeek): keep in sync.
+export function isBirthdayInWeek(dob: string | null, today: Date): boolean {
+  const when = nextBirthday(dob, today);
+  return !!when && when <= new Date(today.getFullYear(), today.getMonth(), today.getDate() + 6);
 }
 
 // Eligible for the "Not seen at Friday" list: a normally-attending student —
@@ -88,7 +81,8 @@ export function buildFollowup(
   latestGrpDate: string | null,
   today: Date,
 ): { birthdays: FollowupStudent[]; notSeenService: FollowupStudent[]; notSeenGroup: FollowupStudent[] } {
-  const birthdays = students.filter((s) => isBirthdayInWeek(s.dateOfBirth, today)).map(toFollowup).sort(byName);
+  const birthdays = students.filter((s) => isBirthdayInWeek(s.dateOfBirth, today)).map(toFollowup)
+    .sort((a, b) => +nextBirthday(a.dateOfBirth, today)! - +nextBirthday(b.dateOfBirth, today)! || byName(a, b));
   const notSeenService = latestSvcDate
     ? students.filter((s) => isServiceEligible(s) && !latestSvcAttendees.has(s.id)).map(toFollowup).sort(byName)
     : [];
@@ -122,6 +116,7 @@ export function makeFollowupService(
   weekRepo: ILifegroupWeekRepository,
   grpAttRepo: ILifegroupAttendanceRepository,
   dnc: Dnc = makeDnc(), // R1: optional; absent = nobody is DNC
+  siteToday: () => Promise<Date> = async () => new Date(), // the location's own day: the server runs in UTC, a day behind Brisbane until 10:00
 ): FollowupService {
   return {
     async leaderFollowup(actor, leaderId) {
@@ -134,7 +129,7 @@ export function makeFollowupService(
       // These six reads are mutually independent, so fetch them concurrently instead
       // of chaining round-trips one after another — a sequential chain was holding a
       // DB connection open for the sum of all six latencies instead of the max.
-      const [leader, conns, allStudents, validSessions, weeks, grpAttRecords, mark, dncIds] = await Promise.all([
+      const [leader, conns, allStudents, validSessions, weeks, grpAttRecords, mark, dncIds, today] = await Promise.all([
         leaderRepo.findById(leaderId),
         connRepo.findByLeader(leaderId),
         studentRepo.findAll(),
@@ -143,6 +138,7 @@ export function makeFollowupService(
         grpAttRepo.findAll(),
         dnc.forActor(actor),
         dnc.ids(),
+        siteToday(),
       ]);
       if (!leader) throw new NotFoundError('Leader not found');
       const connectedIds = new Set(conns.map((c) => c.studentId));
@@ -183,7 +179,7 @@ export function makeFollowupService(
         latestGrp,
         latestSession ? latestSession.sessionDate : null,
         latestGrpDate,
-        new Date(),
+        today,
       );
       return {
         leader: { id: leader.id, fullName: leader.fullName, smsTemplate: leader.smsTemplate },

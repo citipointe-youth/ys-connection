@@ -1,5 +1,5 @@
 // L4 T11 (HC-X2, DS-X2, DS-Q8, DS-Q11, HC-?6 C, HC-?8 A, IP-Q6, Y-?5 B, VA-R3): calm Home.
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { extractFn, loadFns, loadIndexHtml } from './helpers/extract-fn';
 
 const SRC = loadIndexHtml();
@@ -53,9 +53,9 @@ describe('L4 T11 calm Home', () => {
     expect(HOME).not.toContain("'/notices'");
   });
   it('T4: a birthday row reads "Name Gr 9"; the Not seen lists stay name only; the quad list carries the grade', () => {
-    const f = loadFns(['_followupListHtml', '_scopedWeeklyBirthdays'], `const esc = (x) => String(x); const dncChip = () => ''; const phoneLink = () => ''; const _hasAttended = () => true; const _isBirthdayInWeek = () => true;`);
+    const f = loadFns(['_followupListHtml', '_scopedWeeklyBirthdays', '_bdayWhen', '_nextBirthday', '_fmtUpcoming'], `const esc = (x) => String(x); const dncChip = () => ''; const phoneLink = () => ''; const _hasAttended = () => true; const _isBirthdayInWeek = () => true;`);
     const kids = [{ fullName: 'Sample Dummyton', firstName: 'Sample', grade: 9 }, { fullName: 'Codeman Two', firstName: 'Codeman' }];
-    const bd = f._followupListHtml('Birthdays this week', kids, 'none', true, '<b>All</b>');
+    const bd = f._followupListHtml('Birthdays Next 7 Days', kids, 'none', true, '<b>All</b>');
     expect(bd).toContain('Sample Dummyton <small>Gr 9</small>');
     expect(bd).toContain('<small>2</small></span><b>All</b></div>'); // count, then the heading row's button
     expect(bd).not.toContain('Codeman Two <small>'); // no grade on file: nothing after the name
@@ -63,14 +63,21 @@ describe('L4 T11 calm Home', () => {
     expect(f._followupListHtml('Not seen', [], 'Everyone was seen')).toBe('<div class="hs"><div class="hs-h"><span class="g"><span role="heading" aria-level="2">Not seen</span></span><small>Everyone was seen</small></div></div>'); // empty: one line
     const q = f._scopedWeeklyBirthdays([{ id: 1, firstName: 'Sample', lastName: 'Dummyton', grade: 9, dateOfBirth: '2010-12-12' }]);
     expect(q[0].grade).toBe(9);
+    // "Mon (6th)" sits before the phone, on Birthdays only.
+    vi.useFakeTimers({ now: new Date(2027, 8, 1) }); // Wed 1 Sep 2027
+    try {
+      const day = (d: number) => f._followupListHtml('B', [{ fullName: 'S D', dateOfBirth: `2010-09-${String(d).padStart(2, '0')}` }], 'none', true);
+      for (const [d, t] of [[1, 'Wed (1st)'], [2, 'Thu (2nd)'], [3, 'Fri (3rd)'], [6, 'Mon (6th)'], [11, 'Sat (11th)'], [13, 'Mon (13th)'], [22, 'Wed (22nd)']] as const) expect(day(d)).toContain(`</span><small class="bd-when">${t}</small>`);
+      expect(f._followupListHtml('Not seen', [{ fullName: 'S D', dateOfBirth: '2010-09-06' }], 'none')).not.toContain('bd-when');
+    } finally { vi.useRealTimers(); }
   });
   it('T5 quad order: tiles row, Follow Up, New people, Needs attention, Birthdays, Attendance table (one .home-grid; one column on a phone)', () => {
     const q = HOME.slice(HOME.indexOf('if (quad) {'), HOME.indexOf('} else if (stats && wide)'));
     expect(q).toContain('class="home-grid"');
     expect(HOME.indexOf('_homeTilesRow(u)')).toBeLessThan(HOME.indexOf('const followup'));
     expect(q).toContain('${nn}${followup}${np}${attn}'); // End of night cards, Follow Up, then New people, then Needs attention
-    expect(q.indexOf('${nn}${followup}${np}${attn}')).toBeLessThan(q.indexOf("'Birthdays this week'"));
-    expect(q.indexOf("'Birthdays this week'")).toBeLessThan(q.indexOf('_homeAttTbl('));
+    expect(q.indexOf('${nn}${followup}${np}${attn}')).toBeLessThan(q.indexOf("'Birthdays Next 7 Days'"));
+    expect(q.indexOf("'Birthdays Next 7 Days'")).toBeLessThan(q.indexOf('_homeAttTbl('));
     expect(q.indexOf('_homeAttTbl(')).toBeLessThan(q.indexOf('Connection by grade'));
   });
   it('T5 admin/oversight order: tiles row, quick tiles, Follow Up, New people, Needs attention, Connection, Youth by quad, Lifegroups by quad', () => {

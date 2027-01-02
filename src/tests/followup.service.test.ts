@@ -19,27 +19,20 @@ function student(over: Partial<Student>): Student {
   };
 }
 
-describe('isBirthdayInWeek', () => {
-  // Wednesday 2026-06-17 sits in the Mon 2026-06-15 .. Sun 2026-06-21 week.
+describe('isBirthdayInWeek (today and the 6 days after)', () => {
   const wed = new Date(2026, 5, 17);
-  it('true when the birthday month/day falls in the current Mon–Sun week', () => {
-    expect(isBirthdayInWeek('2009-06-18', wed)).toBe(true); // Thursday this week
-  });
-  it('true on the Monday boundary', () => {
-    expect(isBirthdayInWeek('2010-06-15', wed)).toBe(true);
-  });
-  it('true on the Sunday boundary', () => {
-    expect(isBirthdayInWeek('2010-06-21', wed)).toBe(true);
-  });
-  it('false when outside the week', () => {
-    expect(isBirthdayInWeek('2010-06-22', wed)).toBe(false);
-  });
-  it('false for null / malformed dates', () => {
-    expect(isBirthdayInWeek(null, wed)).toBe(false);
-    expect(isBirthdayInWeek('not-a-date', wed)).toBe(false);
-  });
-  it('ignores the birth year, matches on month/day only', () => {
-    expect(isBirthdayInWeek('1999-06-19T00:00:00.000Z', wed)).toBe(true);
+  it.each([
+    ['2010-06-16', false], // yesterday, though in the same Mon-Sun week
+    ['2010-06-17', true], // today
+    ['2010-06-23', true], // 6 days on, in the next Mon-Sun week
+    ['2010-06-24', false],
+    ['1999-06-19T00:00:00.000Z', true], // the year is ignored
+    [null, false], ['not-a-date', false],
+  ])('%s -> %s', (dob, want) => { expect(isBirthdayInWeek(dob, wed)).toBe(want); });
+  it('runs over the new year', () => {
+    const d = new Date(2026, 11, 29);
+    expect(isBirthdayInWeek('2010-01-04', d)).toBe(true);
+    expect(isBirthdayInWeek('2010-01-05', d)).toBe(false);
   });
 });
 
@@ -79,6 +72,10 @@ describe('buildFollowup', () => {
   it('birthdays list contains only students with a birthday this week', () => {
     const r = buildFollowup([eligibleSeen, eligibleMissed, ineligible], new Set(['s1']), { attended: new Set(['s1']), absent: new Set(['s2']) }, '2026-06-19', '2026-06-15', wed);
     expect(r.birthdays.map(s => s.id)).toEqual(['s1']);
+  });
+  it('birthdays come soonest first, not by name', () => {
+    const kids = [student({ id: 'a', firstName: 'Ann', dateOfBirth: '2009-06-20' }), student({ id: 'z', firstName: 'Zed', dateOfBirth: '2009-06-17' })];
+    expect(buildFollowup(kids, new Set(), { attended: new Set(), absent: new Set() }, null, null, wed).birthdays.map((s) => s.id)).toEqual(['z', 'a']);
   });
   it('notSeenService = eligible students NOT in the latest-service attendee set', () => {
     const r = buildFollowup([eligibleSeen, eligibleMissed, ineligible], new Set(['s1']), { attended: new Set(['s1']), absent: new Set(['s2']) }, '2026-06-19', '2026-06-15', wed);
@@ -192,5 +189,11 @@ describe('makeFollowupService.leaderFollowup', () => {
     const svc = makeFollowupService(connRepo, studentRepo, leaderRepo, sessionRepo, svcAttRepo, weekRepo, grpAttRepo);
     const out = await svc.leaderFollowup(ADMIN, leader.id);
     expect(out.notSeenGroup.map((s) => s.id)).toEqual([]);
+
+    // The list follows the day it is given (the location's), not the server's clock.
+    await studentRepo.save({ ...inTwo, dateOfBirth: '2010-06-16' } as any);
+    const on = async (d: number) => (await makeFollowupService(connRepo, studentRepo, leaderRepo, sessionRepo, svcAttRepo, weekRepo, grpAttRepo, undefined,
+      async () => new Date(2026, 5, d)).leaderFollowup(ADMIN, leader.id)).birthdays.map((s) => s.id);
+    expect([await on(16), await on(17)]).toEqual([['S1'], []]);
   });
 });

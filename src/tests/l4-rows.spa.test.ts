@@ -51,7 +51,7 @@ describe('L4 T4 studentRow', () => {
     expect(mk().studentRow(mk().st({}), 'line')).not.toContain('data-ic="cake"');
     const f = mk({ bday: true });
     expect(f.studentRow(f.st({}), 'line')).toContain('data-ic="cake"');
-    expect(f.studentRow(f.st({}), 'line')).toContain('aria-label="Birthday this week"');
+    expect(f.studentRow(f.st({}), 'line')).toContain('aria-label="Birthday in the next 7 days"');
   });
   it('Gr hidden when one grade selected; LG hidden when lifegroups off', () => {
     expect(mk({ grades: [11] }).studentListHtml([mk().st({})], 'line')).not.toContain('>Gr<');

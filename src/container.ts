@@ -1,3 +1,4 @@
+import { brisbaneToday } from './services/link-rules';
 import { env } from './config/env';
 import { dedupeReads } from './utils/inflight-dedupe';
 import { bindImportRepos } from './repositories/supabase/with-transaction';
@@ -348,6 +349,7 @@ export async function buildContainer(): Promise<Container> {
     connections, students, leaders,
     serviceSessions, serviceAttendance,
     lifegroupWeeks, lifegroupAttendance, dnc,
+    async () => new Date(`${brisbaneToday(new Date(), (await settings.getSettings()).ministryConfig.structure.timeZone)}T00:00`),
   );
   const overview = makeOverviewService(students, leaders, connections, settings, firstVisitIds);
   const atRisk = makeAtRiskService(students, settings, connections, dnc);

@@ -1065,7 +1065,7 @@ button.npn-h{cursor:pointer}
 .hs-h{display:flex;align-items:center;gap:8px;min-height:32px;font-size:var(--f-15);font-weight:700;color:var(--ink)}.hs-h>.g,.hs-r>.g{flex:1;min-width:0;overflow-wrap:anywhere}
 .hs-h .btn{position:relative;min-height:28px;flex:none}.hs-h .btn::after{content:"";position:absolute;inset:-8px 0 -2px}
 .hs small{font-size:var(--f-13);font-weight:400;color:var(--ink-2)}#home-flows .lk-hlg{padding:6px 12px;min-height:0}#home-flows .lk-d{font-size:var(--f-13)}
-.hs-r{display:flex;align-items:center;gap:8px;min-height:36px;padding:2px 0;border-top:1px solid var(--line);font-size:var(--f-15);font-weight:600;color:var(--ink)}.hs-r .ph-num{font-size:var(--f-13)}.hs-r.lk-dnc{background:var(--bad-bg);margin:0 -12px;padding-inline:12px}
+.hs-r{display:flex;align-items:center;gap:8px;min-height:36px;padding:2px 0;border-top:1px solid var(--line);font-size:var(--f-15);font-weight:600;color:var(--ink)}.hs-r .ph-num{font-size:var(--f-13)}.hs-r .bd-when{font-size:var(--f-12);opacity:.8;white-space:nowrap}.hs-r.lk-dnc{background:var(--bad-bg);margin:0 -12px;padding-inline:12px}
 .hs-top{margin:4px 0}.home-grid .sh,.home-grid~.sh{font-size:var(--f-15);font-weight:700;color:var(--ink);margin:0 0 4px;padding:0;border:0}
 #lk-flist .lk-nm{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #lk-flist .lk-dnc .lk-nm{display:flex;align-items:center;gap:6px}#lk-flist .lk-dnc .lk-nt{min-width:0;overflow:hidden;text-overflow:ellipsis}#lk-flist .lk-dnc .lk-nm>.chip{flex:none}
@@ -5545,27 +5545,13 @@ let _homeRevalidating = false;
 //               role-scoped `/students` fetch, independent of which
 //               individual leader identity is self-selected via `mine`
 let _homeBirthdaysCtx;
-// Port of backend followup.service.ts's isBirthdayInWeek — keep in sync.
-// True if the student's birthday (month+day, year ignored) lands in the
-// Mon–Sun week containing `today`.
+// Port of backend followup.service.ts's isBirthdayInWeek: keep in sync.
+// True if the next birthday (month+day, year ignored) is today or within the 6 days after.
 function _isBirthdayInWeek(dob, today) {
-  if (!dob) return false;
-  const parts = String(dob).slice(0, 10).split('-');
-  if (parts.length !== 3) return false;
-  const bMonth = Number(parts[1]), bDay = Number(parts[2]);
-  if (!bMonth || !bDay) return false;
-  const base = new Date(today.getFullYear(), today.getMonth(), today.getDate());
-  const mondayOffset = (base.getDay() + 6) % 7; // 0 = Monday
-  const monday = new Date(base);
-  monday.setDate(base.getDate() - mondayOffset);
-  for (let i = 0; i < 7; i++) {
-    const day = new Date(monday);
-    day.setDate(monday.getDate() + i);
-    if (day.getMonth() + 1 === bMonth && day.getDate() === bDay) return true;
-  }
-  return false;
+  const when = _nextBirthday(dob, today);
+  return !!when && when <= new Date(today.getFullYear(), today.getMonth(), today.getDate() + 6);
 }
-// Grade/quad-scoped "birthdays this week", built from Home's own /students
+// Grade/quad-scoped "birthdays next 7 days", soonest first, built from Home's own /students
 // fetch (already role-scoped server-side to own grade+gender / own quad) —
 // restricted to "connectable" students (attended this or previous term),
 // same eligibility rule Home's connection counts use.
@@ -5573,8 +5559,8 @@ function _scopedWeeklyBirthdays(students) {
   const today = new Date();
   return students
     .filter(s => _hasAttended(s) && _isBirthdayInWeek(s.dateOfBirth, today))
-    .map(s => ({ id: s.id, firstName: s.firstName, fullName: `${s.firstName} ${s.lastName}`.trim(), mobile: s.mobile, parentPhone: s.parentPhone, parentName: s.parentName, grade: s.grade, dnc: !!s.dnc }))
-    .sort((a, b) => a.fullName.localeCompare(b.fullName));
+    .map(s => ({ id: s.id, firstName: s.firstName, fullName: `${s.firstName} ${s.lastName}`.trim(), mobile: s.mobile, parentPhone: s.parentPhone, parentName: s.parentName, grade: s.grade, dnc: !!s.dnc, dateOfBirth: s.dateOfBirth }))
+    .sort((a, b) => _nextBirthday(a.dateOfBirth, today) - _nextBirthday(b.dateOfBirth, today) || a.fullName.localeCompare(b.fullName));
 }
 function _revalidateHome() {
   if (_homeRevalidating) return;
@@ -5820,7 +5806,7 @@ async function _renderHomeInner(stale, fromCache) {
   // L4 T11: the shared grade pick (one or more grades) narrows every Home number; null = the whole scope.
   const gs = _gsGrades();
   if (gs) sc = sc.filter(s => gs.includes(s.grade));
-  // Birthdays this week: the quad's own card, from its (grade-picked) /students; admin/oversight never get one.
+  // Birthdays Next 7 Days: the quad's own card, from its (grade-picked) /students; admin/oversight never get one.
   _homeBirthdaysCtx = null;
   const _connSet = new Set((conns || []).filter(a => a.leaderActive !== false).map(a => a.studentId)); // Y3
   const n = _homeNums(sc, trends, lgStats, gs, u);
@@ -5858,7 +5844,7 @@ async function _renderHomeInner(stale, fromCache) {
     const bdays = _scopedWeeklyBirthdays(sc);
     // IA-105: Upcoming Birthdays is past the bottom 5 for quad and quad oversight, so phones reach it from here.
     const seeAll = `<button type="button" class="btn btn-sm" style="background:var(--surface);border:1px solid var(--line-2);color:var(--ink)" aria-label="See all birthdays" onclick="go('birthdays')">See all</button>`;
-    body += `<div class="home-grid"><div>${nn}${followup}${np}${attn}</div><div>${_followupListHtml('Birthdays this week', bdays, 'No birthdays this week', true, seeAll)}${gs ? '' : _homeAttTbl(sc, trends, lgStats, grades, lifegroupsOn)}</div></div>`; // 2 Jan 2027: both by-grade cards show on All only
+    body += `<div class="home-grid"><div>${nn}${followup}${np}${attn}</div><div>${_followupListHtml('Birthdays Next 7 Days', bdays, 'None', true, seeAll)}${gs ? '' : _homeAttTbl(sc, trends, lgStats, grades, lifegroupsOn)}</div></div>`; // 2 Jan 2027: both by-grade cards show on All only
     const vg = gs ? [] : (stats && stats.byGrade || []).filter(g => g.totalStudents > 0);
     if (_cohorted() && vg.length) {
       body += '<div class="sh" role="heading" aria-level="2" aria-label="Connection by grade">Connection by grade ' + connTip + '</div><div class="card" style="padding:8px 12px">';
@@ -6009,7 +5995,7 @@ async function renderHomeFollowup(fromCache) {
   // `data.birthdays` (role='leader'). See its doc comment near _revalidateHome.
   if (_homeBirthdaysCtx !== null) {
     const birthdays = _homeBirthdaysCtx !== undefined ? _homeBirthdaysCtx : data.birthdays;
-    h += _followupListHtml('Birthdays this week', birthdays, 'No birthdays this week', true);
+    h += _followupListHtml('Birthdays Next 7 Days', birthdays, 'None', true);
   }
   h += _followupListHtml(svcTitle, data.notSeenService, data.latestSvcDate ? 'Everyone was seen' : 'No service data yet');
   h += _followupListHtml(grpTitle, data.notSeenGroup, data.latestGrpDate ? 'Nobody away' : 'No lifegroup data yet');
@@ -6064,14 +6050,22 @@ function _fridayLabel(iso) {
 }
 
 // One Home list as a card: heading with its count, then name + tap-to-call; deliberately NO at-risk/declining marker (per spec).
-// An empty list is one line. showGrade (T4, Birthdays only): "Gr 9" after the name. right: a button for the heading row.
+// An empty list is one line. showGrade (T4, Birthdays only): "Gr 9" after the name and "Mon (6th)" before the phone. right: a button for the heading row.
 function _followupListHtml(title, items, emptyMsg, showGrade, right) {
   let h = `<div class="hs"><div class="hs-h"><span class="g"><span role="heading" aria-level="2">${title}</span>${items.length ? ` <small>${items.length}</small>` : ''}</span>${items.length ? '' : `<small>${emptyMsg}</small>`}${right || ''}</div>`;
   for (const s of items) {
     const phone = s.mobile || s.parentPhone;
-    h += `<div class="hs-r fu-row"><span class="g">${esc(s.fullName)}${showGrade && s.grade ? ` <small>Gr ${esc(s.grade)}</small>` : ''} ${dncChip(s)}</span>${phone ? phoneLink(phone, s.firstName, !s.mobile && !!s.parentPhone) : ''}</div>`;
+    h += `<div class="hs-r fu-row"><span class="g">${esc(s.fullName)}${showGrade && s.grade ? ` <small>Gr ${esc(s.grade)}</small>` : ''} ${dncChip(s)}</span>${showGrade ? _bdayWhen(s.dateOfBirth) : ''}${phone ? phoneLink(phone, s.firstName, !s.mobile && !!s.parentPhone) : ''}</div>`;
   }
   return h + '</div>';
+}
+
+// The next birthday as "Mon (6th)".
+function _bdayWhen(dob) {
+  const when = _nextBirthday(dob, new Date());
+  if (!when) return '';
+  const d = when.getDate();
+  return `<small class="bd-when">${_fmtUpcoming(when).weekday} (${d}${d > 10 && d < 14 ? 'th' : ['th', 'st', 'nd', 'rd'][d % 10] || 'th'})</small>`;
 }
 
 // Commit the Home self-identify picker selection and re-render.
@@ -7480,7 +7474,7 @@ function studentRow(s, mode, opts) {
   const sub = part(svc, s.svcAttended, s.svcTotal, s.prevSvcAttended, s.prevSvcTotal, sTr) + (lg ? ' · ' + part(lgW, s.grpAttended, s.grpTotal, s.prevGrpAttended, s.prevGrpTotal, gTr) : '');
   const sr = (w, a, t, tr) => t > 0 ? `${w} ${a} of ${t}${tr ? ', ' + tr : ''}` : `${w} none`;
   const label = [name, s.dnc ? 'Do not contact' : '', sr(svc, s.svcAttended, s.svcTotal, sTr), lg ? sr(lgW, s.grpAttended, s.grpTotal, gTr) : ''].filter(Boolean).join(', ');
-  const nm = `${_contactDot(s.contact)}${esc(name)}${_isBirthdayInWeek(s.dateOfBirth, new Date()) ? `<span aria-label="Birthday this week" role="img">${icS('cake')}</span>` : ''}${gr}${dncChip(s)}`;
+  const nm = `${_contactDot(s.contact)}${esc(name)}${_isBirthdayInWeek(s.dateOfBirth, new Date()) ? `<span aria-label="Birthday in the next 7 days" role="img">${icS('cake')}</span>` : ''}${gr}${dncChip(s)}`;
   const wrap = s.dnc || name.length + (gr ? 6 : 0) > 22 ? ' wrap' : '';
   const ic = (s.mobile || s.parentPhone) ? `<button type="button" class="srow-ic" aria-label="Call/text ${esc(name)}" onclick="event.stopPropagation();callSheet('${id}')">Call/text</button>` : '';
   return `<div class="srow-w"><button type="button" class="srow two${wrap}" data-sid="${id}"${o.sel ? ' aria-current="true"' : ''} aria-label="${esc(label)}" onclick="_stuOpen('${id}')"><span class="s-nm"><span class="s-t">${nm}</span><span class="s-sub">${sub}</span></span><span></span></button>${ic}</div>`;
@@ -20981,7 +20975,7 @@ boot();
 // or taps still in the link queue. Busy -> one "Update ready" button, and a reload on the next hide once idle.
 let _swReloading = false, _swWaiting = false;
 // Y1-2: this page's build; the same value as public/sw.js CACHE (a test fails the ship when they differ).
-const BUILD = 'ysc-v243';
+const BUILD = 'ysc-v244';
 // A higher cache number than BUILD means a newer build took over, so this page is old. No ysc- name (storage cleared) = not stale: never a reload loop.
 function _swStale(keys) {
   const n = (k) => { const m = /^ysc-v(\d+)$/.exec(k); return m ? Number(m[1]) : 0; };
