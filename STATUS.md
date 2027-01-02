@@ -1,7 +1,8 @@
-# Quad leader login in Preview + named Assign leaders columns: STATUS
+# Attendance files over the link (X2): STATUS
 
-Branch `feat/quad-pin-followup`, from master `32ad210a` (`ysc-v223`, live 17 Dec 2026). No migration, `ysc-v224`.
+Branch `feat/x2-direct`, from master `a04c9500` (`ysc-v242`, live 2 Jan 2027). Migration `0081` (additive), no `public/` change, `LINK_REV` stays 37.
 
-- [x] An admin previewing a shared login sees Quad leader login on Connect and opens it with the PIN
-- [x] Assign leaders: a shared login's column is headed by its quad leader name (the group when none is set)
-- [x] Review (one Opus reviewer), screenshots; CI, ship and live checks follow
+- [x] Server copy of the page's attendance file reader
+- [x] Fingerprint, saved result and one import at a time
+- [x] `POST /sync/import` and `POST /sync/import/status`
+- [ ] Both apps together on one PC with the console's branch, then review, CI and ship (YS first)

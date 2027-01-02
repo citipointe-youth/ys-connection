@@ -64,7 +64,7 @@ export function buildRoutes(services: Services): Route[] {
   const busCtl = makeBusController({ bus: services.bus });
   const setupCtl = makeSetupController({ setup: services.setup });
   const linkCtl = makeLinkController({ link: services.link, intake: services.intake, autoRun: services.autoRun });
-  const syncCtl = makeSyncController({ sync: services.sync, reconcile: services.reconcile, nightSummary: services.nightSummary, alerts: services.alerts, autoRun: services.autoRun });
+  const syncCtl = makeSyncController({ sync: services.sync, reconcile: services.reconcile, nightSummary: services.nightSummary, alerts: services.alerts, autoRun: services.autoRun, directImport: services.directImport });
 
   // L1 T12 (BK-X1): every write route is classed; applyWriteGuard runs the `target` ones and refuses an unclassed one.
   const b = (r: { body: unknown }) => (r.body && typeof r.body === 'object' ? r.body : {}) as Record<string, unknown>;
@@ -339,6 +339,8 @@ export function buildRoutes(services: Services): Route[] {
     { method: 'POST',   path: '/sync/leaders',            auth: false, sync: true, handler: (r) => syncCtl.leaders(r) },
     { method: 'POST',   path: '/sync/reconcile/latest',   auth: false, sync: true, handler: (r) => syncCtl.reconcileLatest(r) }, // Part 2
     { method: 'POST',   path: '/sync/night-summary',      auth: false, sync: true, handler: (r) => syncCtl.nightSummary(r) }, // Friday night check
+    { method: 'POST',   path: '/sync/import',             auth: false, sync: true, handler: (r) => syncCtl.import(r) }, // X2: an attendance file from the console
+    { method: 'POST',   path: '/sync/import/status',      auth: false, sync: true, handler: (r) => syncCtl.importStatus(r) }, // X2: did that upload land
     { method: 'POST',   path: '/sync/alerts',             auth: false, sync: true, handler: (r) => syncCtl.alerts(r) }, // F4 leader alerts
     { method: 'GET',    path: '/sync/alerts',             auth: false, cron: true, handler: () => syncCtl.alertsCron() }, // F4 cron catch-up
   ];

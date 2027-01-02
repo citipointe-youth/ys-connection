@@ -173,6 +173,12 @@ export function importFingerprint(type: 'service' | 'lifegroup', data: unknown):
   return createHash('sha256').update(`${type}\n${JSON.stringify(data)}`).digest('hex');
 }
 
+/** Matches "(<tag>)", "(<tag>s)", "(assistant <tag>)", "(assistant <tag>s)" — <tag> defaults to "leader" (import.leaderTag, design
+ *  doc 03 §6.2 point 5) but some ministries use a different name-tag word for their group leads. */
+export function leaderTagRe(tag: string): RegExp {
+  return new RegExp(`\\(\\s*(?:assistant\\s+)?${(tag || 'leader').replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}s?\\s*\\)`, 'i');
+}
+
 /** Run first in the write: no other import is writing, none ran (and no history was removed) since `stamp` was taken, and the id is
  *  free. Each check is its own statement after the lock, so on the database it sees what the import before it saved. */
 async function assertAlone(imports: IImportRepository, stamp: string, importId: string): Promise<void> {
@@ -676,12 +682,8 @@ export function makeImportService(
       // studentId -> running grp totals (a student can be in more than one group)
       const grpByStudent = new Map<string, { obj: Parameters<typeof studentRepo.save>[0]; attended: number; total: number }>();
 
-      // Matches "(<tag>)", "(<tag>s)", "(assistant <tag>)", "(assistant <tag>s)" —
-      // <tag> defaults to "leader" (import.leaderTag, design doc 03 §6.2 point 5)
-      // but some ministries use a different name-tag word for their group leads.
-      const leaderTag = (settings.ministryConfig.import.leaderTag || 'leader').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      const LEADER_RE = new RegExp(`\\(\\s*(?:assistant\\s+)?${leaderTag}s?\\s*\\)`, 'i');
-      const LEADER_RE_G = new RegExp(`\\(\\s*(?:assistant\\s+)?${leaderTag}s?\\s*\\)`, 'ig');
+      const LEADER_RE = leaderTagRe(settings.ministryConfig.import.leaderTag);
+      const LEADER_RE_G = new RegExp(LEADER_RE, 'ig');
 
       for (const group of groups) {
         const { grade: gGrade, gender: gGender, quad: gQuad } = parseGroupName(group.name);

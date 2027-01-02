@@ -175,7 +175,7 @@ describe('sync routes: token gate', () => {
     timed.labels.length = 0;
     await sync(`Bearer ${TOKEN}`);
     expect(timed.labels).toEqual([20_000]);
-    expect([...UNTIMED_ROUTES].filter((r) => r.includes('/sync'))).toEqual(['POST /sync/alerts', 'GET /sync/alerts']);
+    expect([...UNTIMED_ROUTES].filter((r) => r.includes('/sync'))).toEqual(['POST /sync/import', 'POST /sync/alerts', 'GET /sync/alerts']);
   });
 
   it('no dead route in UNTIMED_ROUTES: POST /audits is gone (final review M1)', () => {

@@ -98,6 +98,7 @@ import { makeFollowupService, type FollowupService } from './services/followup.s
 import { makeOverviewService, type OverviewService } from './services/overview.service';
 import { makeAtRiskService, type AtRiskService } from './services/atrisk.service';
 import { makeImportService, groupIdsByName, type ImportService } from './services/import.service';
+import { makeDirectImportService, type DirectImportService } from './services/direct-import.service';
 import { makeSettingsService, type SettingsService } from './services/settings.service';
 import { makeAccountService, type AccountService } from './services/account.service';
 import { makeAdminService, type AdminService } from './services/admin.service';
@@ -178,6 +179,8 @@ export interface Services {
   trends: TrendsService;
   lifegroupStats: LifegroupStatsService;
   importService: ImportService;
+  /** X2: POST /sync/import and /sync/import/status, in front of importService. */
+  directImport: DirectImportService;
   settings: SettingsService;
   account: AccountService;
   admin: AdminService;
@@ -423,6 +426,7 @@ export async function buildContainer(): Promise<Container> {
     await busSvc.linkGuestsAfterImport().catch(() => undefined);
     if (kind === 'lifegroup') await reconcile.run(); else await reconcile.rematch();
   };
+  const directImport = makeDirectImportService({ link, imports, lifegroups, settings, importService, errorLog, afterImport });
 
   const probeDb = async (): Promise<boolean> => {
     if (!useSupabase) return true;
@@ -453,7 +457,7 @@ export async function buildContainer(): Promise<Container> {
 
   const services: Services = {
     auth, student, leader, prayer, notice, idCheck, quadPin, connection, followup, overview, atRisk, trends, lifegroupStats,
-    importService, settings: settingsSvc, account, admin, connectionAudit,
+    importService, directImport, settings: settingsSvc, account, admin, connectionAudit,
     leaderActivity: makeLeaderActivityService({ users, leaders, students, connections, settings, link, subs: noticePush }),
     phone: makePhoneService({ phones, users, leaders }),
     bus: busSvc,

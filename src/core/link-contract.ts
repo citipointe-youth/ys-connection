@@ -548,6 +548,12 @@ export const AlertsRequest = LeadersRequest.extend({ due: z.array(z.object({ kin
   counts: z.object({ save: DueN, text: DueN, record: DueN, assume: DueN, move: DueN, held: DueN }).strict() }).strict()).max(2).optional() });
 export const LeadersResponse = z.object({ contractVersion: Version, names: z.array(z.string().max(200)).max(2000) });
 
+// ---- POST /sync/import and /sync/import/status (X2, 2 Jan 2027): an attendance file as its CSV text, and whether one landed.
+// Additive; an older console never calls them. No LINK_REV change. The type's message is fixed: zod's own quotes what was sent.
+export const DirectImportStatusRequest = z.object({ contractVersion: Version, consoleId: Uuid, uploadId: Uuid });
+export const DirectImportRequest = DirectImportStatusRequest.extend({ type: z.enum(['service', 'groups'], { errorMap: () => ({ message: 'service or groups' }) }),
+  filename: Text(200).min(1), csv: z.string(), byHand: z.boolean() });
+
 // Part 2 reconciliation (spec 2026-10-17 s5.8). Additive; no contract version bump (an older console never calls it).
 export const ReconcileLatestRequest = z.object({ contractVersion: Version, consoleId: Uuid });
 const CheckState = z.union([z.object({ count: z.number().int().min(0), noId: z.number().int().min(0).optional() }).strict(),

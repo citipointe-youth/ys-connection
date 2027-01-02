@@ -6,11 +6,12 @@ import type { ReconcileService } from '../../services/reconcile.service';
 import type { NightSummaryService } from '../../services/night-summary.service';
 import { ALWAYS_RUN_KINDS, type AlertRun, type Counts } from '../../services/alert-run.service';
 import type { AutoRunService } from '../../services/auto-run.service';
+import type { DirectImportService } from '../../services/direct-import.service';
 import { parseBody } from '../../services/sync.service';
 import { AlertsRequest } from '../../core/link-contract';
 
 export function makeSyncController(deps: { sync: SyncService; reconcile: Pick<ReconcileService, 'latest'>; nightSummary: NightSummaryService;
-  alerts: AlertRun; autoRun: Pick<AutoRunService, 'tick' | 'promptHold'>; clock?: () => number }) {
+  alerts: AlertRun; autoRun: Pick<AutoRunService, 'tick' | 'promptHold'>; directImport?: DirectImportService; clock?: () => number }) {
   const clock = deps.clock ?? Date.now;
   const S = deps.sync;
   return {
@@ -22,6 +23,8 @@ export function makeSyncController(deps: { sync: SyncService; reconcile: Pick<Re
     consents: (r: HttpRequest) => S.consents(r.body), // rev 34: read only, ids, states and counts only
     reconcileLatest: (r: HttpRequest) => deps.reconcile.latest(r.body),
     nightSummary: (r: HttpRequest) => deps.nightSummary.get(r.body), // Friday night check: read only, counts only
+    import: (r: HttpRequest) => deps.directImport!.run(r.body), // X2: an attendance file straight from the console
+    importStatus: (r: HttpRequest) => deps.directImport!.status(r.body),
     // F4 leader alerts: the console's 15-min trigger runs every kind. Body is { contractVersion, consoleId } (same shape as /sync/leaders).
     // Never ModuleDisabledError and not gated on liveLink: an off module is a 200 with skipped: 'module-off'.
     // Consent automation: `due` adds the consent prompts the console says are due now (claimed once per kind + date).

@@ -41,6 +41,7 @@ const ROUTE_TIMEOUT_MS = 20_000;
 export const UNTIMED_ROUTES = new Set([
   'POST /import/csv',
   'POST /import/group-csv',
+  'POST /sync/import', // X2: the same import, sent by the console
   'POST /connections/allocations/import',
   'POST /audits/import-all',
   'POST /audits/sources/:source', // the admin manual Connection Audit upload: parse + full-year rebuild (the SPA allows 90 s)

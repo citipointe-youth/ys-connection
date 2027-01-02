@@ -4,6 +4,15 @@ All changes since the project was first uploaded to GitHub (2026-06-12).
 Original codebase was copied from the youth-allocation-platform project.
 
 -------------------------------------------------------------------------------
+ATTENDANCE FILES OVER THE LINK 2027-01-02  (no SW change, migration 0081, LINK_REV 37 unchanged)
+-------------------------------------------------------------------------------
+- The console can send its service and groups attendance files straight to YS
+  (POST /sync/import) and ask whether one landed (POST /sync/import/status).
+  The Import screen works as before.
+- Every import now saves its fingerprint and its numbers, and only one import
+  runs at a time ("Another import just ran. Choose the file again.").
+
+-------------------------------------------------------------------------------
 CONSENT CARD LINKS 2026-12-03  (ysc-v192, no migration, LINK_REV 28 unchanged)
 -------------------------------------------------------------------------------
 - Tom: every consent card lists the Elvanto links the console sends (student form, student profile,
