@@ -13958,8 +13958,9 @@ function _lkResults(items, results) {
     }
   });
   if (notIn.length) { // the reason is cleaned on its own, so a fallback never drops the name
-    const why = notIn[0][1];
-    say = notIn.length === 1 ? notIn[0][0] + ' was not checked in. ' + _lkSay(why, _lkTellAdmin(why, 'Try again.')) : notIn.length + ' people were not checked in. Their rows say why.';
+    const why = notIn[0][1], n = notIn.length, same = notIn.every((x) => x[1] === why);
+    say = notIn.slice(0, 3).map((x) => x[0]).join(', ') + (n > 3 ? ' and ' + (n - 3) + ' more' : '') + (n === 1 ? ' was' : ' were') + ' not checked in. '
+      + (same ? _lkSay(why, _lkTellAdmin(why, 'Tell the admin.')) : 'Their rows say why.');
   }
   if (doneN) { say = doneN === 1 ? doneName + ' was just done by someone else' : doneN + ' already done'; _lkLoadFlows(true).then(_lkFlowsDraw); }
   const left = _lkQGet().filter((it) => !done[it.kind + ':' + it.id]);

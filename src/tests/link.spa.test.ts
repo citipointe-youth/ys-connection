@@ -395,7 +395,7 @@ describe('F1.2 queue', () => {
     await vi.advanceTimersByTimeAsync(60000);
     expect(h.calls.toasts.filter((t) => t.includes('not checked in'))).toEqual(['Sam Sample was not checked in. This person is not on the list. Reload.']);
   });
-  it('refused check-ins: Elvanto wording becomes Tell the admin and keeps the name; two or more are counted', async () => {
+  it('refused check-ins: Elvanto wording becomes Tell the admin and keeps the name; two or more are named', async () => {
     const h = makeEnv({ post: (_p, b) => Promise.resolve({ results: b.items.map((i: any) => ({ id: i.id, kind: 'action', outcome: 'refused', code: 'LINK_TOO_OLD', message: 'Too late to send. Do it in Elvanto.' })) }) });
     door(h, [1, 2, 3].map((n) => ({ personId: P(n), name: 'P' + n + ' Sample', grade: 8, leader: false, checkedIn: false, action: null, mine: false })));
     vi.useFakeTimers();
@@ -405,7 +405,15 @@ describe('F1.2 queue', () => {
     h.fns._lkCheck(P(2), 'checkIn'); h.fns._lkCheck(P(3), 'checkIn');
     await h.fns._lkFlush();
     await vi.advanceTimersByTimeAsync(60000);
-    expect(h.calls.toasts).toContain('2 people were not checked in. Their rows say why.');
+    expect(h.calls.toasts).toContain('P2 Sample, P3 Sample were not checked in. Too late to send. Tell the admin.');
+  });
+  it('many refused check-ins: three names and how many more; an unclear Elvanto reason never says Try again', async () => {
+    const h = makeEnv({ post: (_p, b) => Promise.resolve({ results: b.items.map((i: any) => ({ id: i.id, kind: 'action', outcome: 'refused', code: 'BAD_REQUEST', message: 'The Elvanto link is disabled.' })) }) });
+    door(h, [1, 2, 3, 4, 5].map((n) => ({ personId: P(n), name: 'P' + n + ' Sample', grade: 8, leader: false, checkedIn: false, action: null, mine: false })));
+    vi.useFakeTimers();
+    [1, 2, 3, 4, 5].forEach((n) => h.fns._lkCheck(P(n), 'checkIn'));
+    await h.fns._lkFlush();
+    expect(h.calls.toasts).toContain('P1 Sample, P2 Sample, P3 Sample and 2 more were not checked in. Tell the admin.');
   });
   it('RATE_LIMITED stays queued and toasts; a final refusal shows the reason on the row', async () => {
     const h = makeEnv({ post: (_p, b) => Promise.resolve({ results: [
