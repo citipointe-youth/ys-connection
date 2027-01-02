@@ -29,7 +29,7 @@ describe('error-log-text', () => {
 
   it('X2: every refusal of an attendance file has its own text', () => {
     for (const c of ['UNKNOWN_CONSOLE', 'IMPORT_TOO_LARGE', 'IMPORT_UNREADABLE', 'IMPORT_WRONG_TYPE', 'IMPORT_EMPTY', 'IMPORT_HALF_SIZE', 'IMPORT_DAILY_CAP',
-      'IMPORT_ID_REUSED', 'IMPORT_BUSY']) expect(textFor('server', c, 'POST /sync/import', 400).line1, c).not.toMatch(/no description/);
+      'IMPORT_ID_REUSED', 'IMPORT_BUSY', 'LINK_CONTRACT_MISMATCH']) expect(textFor('server', c, 'POST /sync/import', 400).line1, c).not.toMatch(/no description/);
     expect(TEXT['IMPORT_HALF_SIZE']![2]).toMatch(/by hand/);
   });
 

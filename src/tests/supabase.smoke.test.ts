@@ -7,7 +7,6 @@ import type { AddressInfo } from 'node:net';
 import type { Server } from 'node:http';
 import { randomUUID } from 'node:crypto';
 import type { Container } from '../container';
-import { claimArgs } from './helpers/link-repo-suite';
 
 const URL_ = process.env['LINK_TEST_DATABASE_URL'];
 const NOW = new Date(Date.now() + 10 * 3600_000).toISOString().slice(0, 16); // Brisbane local time (the Bus clock check allows 36 h)
@@ -81,9 +80,10 @@ describe.skipIf(!URL_)('real-database smoke (CI Postgres only, never prod)', () 
 
     const key = process.env['LINK_SYNC_TOKEN'];
     process.env['LINK_SYNC_TOKEN'] = 'Sm' + 'k7'.repeat(20); // made up
+    const consoleId = randomUUID();
+    // Faked, not claimed: the link repository suite shares this database and wants link_console empty.
+    const known = vi.spyOn(c.repos.link, 'listConsoles').mockResolvedValue([{ consoleId }] as never);
     try {
-      const consoleId = randomUUID();
-      await c.repos.link.claim(claimArgs({ max: 0 }, consoleId));
       const post = async (path: string, body: object) => {
         const r = await fetch(base + path, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${process.env['LINK_SYNC_TOKEN']}` },
           body: JSON.stringify({ contractVersion: 1, consoleId, ...body }) });
@@ -103,7 +103,7 @@ describe.skipIf(!URL_)('real-database smoke (CI Postgres only, never prod)', () 
         const { repeat: _r, ...counts } = first.body;
         expect((await post('/sync/import/status', { uploadId })).body).toEqual({ landed: true, ...counts });
       }
-    } finally { if (key === undefined) delete process.env['LINK_SYNC_TOKEN']; else process.env['LINK_SYNC_TOKEN'] = key; }
+    } finally { known.mockRestore(); if (key === undefined) delete process.env['LINK_SYNC_TOKEN']; else process.env['LINK_SYNC_TOKEN'] = key; }
   }, 120_000);
 
   it('two imports at once: one lands, the other is IMPORT_BUSY, and the new student is there once', async () => {

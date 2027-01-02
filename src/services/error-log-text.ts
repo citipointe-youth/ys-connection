@@ -75,6 +75,7 @@ export const TEXT: Record<string, Entry> = {
   'svc6m-failed': ['later', 'Recent youth attendance could not be counted.', 'Held consent forms show no attendance. It is tried again at the next save.'],
   // X2: an attendance file the console sent straight to this app was refused.
   UNKNOWN_CONSOLE: ['later', 'An attendance file came from a console this app does not know', `Restart the console on the church PC, then send the file again.${TELL}`],
+  LINK_CONTRACT_MISMATCH: ['later', 'The console and this app are on versions that do not match', `Update the console on the church PC.${TELL}`],
   IMPORT_TOO_LARGE: ['later', 'An attendance file was over 4 MB, so it was refused', 'Export a shorter date range from Elvanto and import that.'],
   IMPORT_UNREADABLE: ['later', 'An attendance file could not be read, so it was refused', 'Export the attendance report from Elvanto again and import that.'],
   IMPORT_WRONG_TYPE: ['later', 'A service file was sent as lifegroups, or the other way round', 'Send each file again as its own kind.'],
