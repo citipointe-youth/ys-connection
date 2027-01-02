@@ -3,7 +3,7 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import { loadFns } from './helpers/extract-fn';
 
 const FNS = ['_lkAddDays', '_lkWeekStart', '_lkWeeks', '_lkReports', '_lkReportOn', '_lkWeekReports', '_lkWeekReport', '_lkReportDateFor', '_lkGroupAct',
-  '_lkReportBtn', '_lkReportHtml', '_lkWeekBodyHtml', '_lkReportUndo', '_lkReportCancel', '_lkAddReport', '_lkMeetsMin', '_lkMetOn', '_lkOnWay', '_lkOwed', '_lkHomeLgHtml', '_lkGroupsHtml', '_siteWall', '_siteDay', '_siteHHMM'];
+  '_lkReportBtn', '_lkReportHtml', '_lkWeekBodyHtml', '_lkReportUndo', '_lkReportCancel', '_lkAddReport', '_lkMeetsMin', '_lkMetOn', '_lkOnWay', '_lkPaused', '_lkOwed', '_lkHomeLgHtml', '_lkGroupsHtml', '_siteWall', '_siteDay', '_siteHHMM'];
 const PRE = `var S = { user: { role: 'leader' } };
   let LINK = {}, Q = [], PUSHED = [], FORMS = [];
   function _tz() { return 'Australia/Brisbane'; }
@@ -18,7 +18,7 @@ const PRE = `var S = { user: { role: 'leader' } };
   function _lkFormOpen(m, d) { FORMS.push(d); LINK.rf = { date: d }; } function _lkPaintGroups() {} function _lkIamPick() {} function _lkGroup() { return LINK.groups[0]; } function FORMS_() { return FORMS; } function PUSHED_() { return PUSHED; }
   const localStorage = { getItem: () => null };
   function reset(link) { LINK = Object.assign({ gid: 'G1', ldrs: [{ id: 'L1', fullName: 'Sam Sample' }], gres: {}, sentAt: {} }, link); Q = []; PUSHED = []; FORMS = []; }`;
-const f = loadFns(FNS, PRE, [...FNS, 'reset', 'LINK', 'FORMS_', 'PUSHED_', '_lkQGet', '_lkQSet']);
+const f = loadFns(FNS, PRE, [...FNS, 'reset', 'S', 'LINK', 'FORMS_', 'PUSHED_', '_lkQGet', '_lkQSet']);
 const text = (h: string) => h.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
 const G = (x: any = {}) => ({ groupId: 'G1', name: 'Grade 9 Guys', meets: 'Friday 6:30 PM', mine: true, members: [], history: [], lastReport: null, openAction: null, ...x });
 const rep = (date: string, x: any = {}) => ({ reportId: 'R' + date, date, attendees: [], guests: 0, editable: true, ...x });
@@ -119,6 +119,13 @@ describe('item 9: who owes a report', () => {
     expect(owed('2027-01-02T09:00:00', G({ lastRefused: { ...pendJan, status: 'refused' } }))).toBe(true);
     expect(owed('2027-01-02T09:00:00', G({ meets: '' }))).toBe(false);
     expect(owed('2027-01-02T09:00:00', G({ meets: 'Friday' }))).toBe(false);
+  });
+  it('quiet while lifegroup reminders are paused; a report on its way still shows', () => {
+    at('2027-01-02T09:00:00');
+    const S = f.S as any, set = (pauseUntil: string) => { S.settings = { ministryConfig: { lifegroupReminders: { pauseUntil } } }; };
+    set('2027-01-27'); expect(f._lkOwed(G(), Date.now())).toBe(false); expect(home(G())).toBe(''); expect(home(G({ openAction: pendJan }))).toContain('Waiting to send');
+    set('2027-01-01'); expect(f._lkOwed(G(), Date.now())).toBe(true);
+    delete S.settings;
   });
   it('Home keeps the row after midnight and opens the report for that date', () => {
     at('2027-01-02T00:30:00');

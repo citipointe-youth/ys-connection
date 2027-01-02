@@ -14961,9 +14961,11 @@ function _lkMetOn(g, now) {
   if (d.state !== 'ok' || (d.date === today && Number(hm.slice(0, 2)) * 60 + Number(hm.slice(3)) < min)) return '';
   return d.date;
 }
+// Setup's "Pause lifegroup reminders until" (the holidays) quiets the due marks as it does the reminders.
+function _lkPaused(d) { return d < ((((S.settings || {}).ministryConfig || {}).lifegroupReminders || {}).pauseUntil || ''); }
 function _lkOwed(g, now) {
   const d = _lkMetOn(g, now);
-  if (!d) return false;
+  if (!d || _lkPaused(d)) return false;
   const start = _lkWeekStart(d), w = { start, end: _lkAddDays(start, 6) };
   return !_lkWeekReport(g, w) && !_lkOnWay(g, w);
 }
@@ -14981,7 +14983,7 @@ function _lkGroupsHtml() {
   const now = Date.now(), owed = new Set(gs.filter((g) => _lkOwed(g, now)));
   return chips + gs.filter((g) => sel === 'all' || _lkCat(g) === sel).sort((a, b) => owed.has(b) - owed.has(a)).map((g) => {
     const a = _lkGroupAct(g);
-    return `<div class="li lk-row" role="button"${_lkTint(g)} onclick="_lkOpenGroup('${esc(g.groupId)}')"><div class="lk-grow"><div class="lk-nm">${esc(lgDisplayName(g.name))}${owed.has(g) ? ' <span class="lk-tag amber">Report due</span>' : ''}</div>
+    return `<div class="li lk-row" role="button"${_lkTint(g)} onclick="_lkOpenGroup('${esc(g.groupId)}')"><div class="lk-grow"><div class="lk-nm">${esc(lgDisplayName(g.name))}${owed.has(g) ? ' <span class="lk-tag amber" style="margin-left:0">Report due</span>' : ''}</div>
       <div class="lk-d">${esc(_lkLastReportLabel(g))}</div>${a ? `<div class="lk-st ${_lkStatusTone(a)}">${_lkStatusHtml(a, _lkLastSeen())}</div>` : ''}</div>${icS('chevr')}</div>`;
   }).join('');
 }
@@ -15568,11 +15570,10 @@ function _lkFlowGroups(rows, today, steps) {
       s.rows.forEach((r) => {
         r.sameName = n[k(r)] > 1;
         if (!r.sameName) return;
-        // one thing already loaded that tells them apart: grade, else due date, else visits
+        // the row already shows grade and due date; only when those match too are the visits said
         const twins = s.rows.filter((x) => k(x) === k(r));
-        const fact = [['grade', (v) => (v ? _gradeWord() + ' ' + v : 'No grade')], ['due', (v) => (v ? 'Due ' + _lkDay(v) : 'No due date')],
-          ['serviceVisits', (v) => (typeof v === 'number' ? 'Visits ' + v : 'Visits unknown')]].find(([key]) => new Set(twins.map((x) => x[key] ?? '')).size > 1);
-        r.sameFact = fact ? fact[1](r[fact[0]]) : '';
+        const differ = (key) => new Set(twins.map((x) => x[key] ?? '')).size > 1;
+        r.sameFact = !differ('grade') && !differ('due') && differ('serviceVisits') ? (typeof r.serviceVisits === 'number' ? 'Visits ' + r.serviceVisits : 'Visits unknown') : '';
       });
     });
   });
@@ -15945,7 +15946,7 @@ function _lkHomeLgHtml() {
     if (!d) return '';
     const start = _lkWeekStart(d), w = { start, end: _lkAddDays(start, 6) };
     const r = _lkWeekReport(g, w), a = _lkOnWay(g, w), wait = !!a && a.status !== 'sent', sent = !wait && !!(r || a);
-    if (sent && d !== today) return '';
+    if (sent ? d !== today : !wait && _lkPaused(d)) return '';
     const me = (LINK.ldrs || []).find((x) => x.id === getMyLeaderId());
     const by = (r && r.by) || (a && me && me.fullName) || '', at = (r && r.at) || (a && a.resultAt);
     const sub = wait ? esc(a.late ? _lkStatusText(a) : 'Waiting to send')
