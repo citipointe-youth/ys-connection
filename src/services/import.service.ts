@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import { generateId } from '../utils/id';
 import { assertCan, quadGenderOf, quadGradesOf } from './access-control';
@@ -20,7 +21,7 @@ import type { Actor } from '../core/entities/user';
 import type { Student } from '../core/entities/student';
 import type { AppSettings } from '../core/entities/settings';
 import { computeQuad, groupQuadOf, groupScopeOf, type Quad } from '../core/types/enums';
-import { BadRequestError } from '../core/errors/app-error';
+import { AppError, BadRequestError } from '../core/errors/app-error';
 import { computeStatus } from './atrisk.service';
 import { computeStudentAggregates, emptyStudentAggregate, type AggregateResult } from './aggregates';
 import { isRealDob, saturdayOf } from './terms';
@@ -159,11 +160,25 @@ export interface ImportHistoryEntry {
 }
 
 export interface ImportService {
-  importServiceCsv(actor: Actor, rows: unknown[], filename: string): Promise<ImportResult>;
-  importGroupCsv(actor: Actor, payload: unknown, filename: string): Promise<GroupImportResult>;
+  /** importId: the id the import record gets; one already used is refused as busy. */
+  importServiceCsv(actor: Actor, rows: unknown[], filename: string, opts?: { importId?: string }): Promise<ImportResult>;
+  importGroupCsv(actor: Actor, payload: unknown, filename: string, opts?: { importId?: string }): Promise<GroupImportResult>;
   listHistory(actor: Actor): Promise<ImportHistoryEntry[]>;
   deleteImport(actor: Actor, id: string): Promise<void>;
   clearHistory(actor: Actor): Promise<void>;
+}
+
+/** The same data gives the same fingerprint by either route. `data` = the rows, or the groups, as received. */
+export function importFingerprint(type: 'service' | 'lifegroup', data: unknown): string {
+  return createHash('sha256').update(`${type}\n${JSON.stringify(data)}`).digest('hex');
+}
+
+/** Run first in the write: no other import is writing, none ran (and no history was removed) since `stamp` was taken, and the id is
+ *  free. Each check is its own statement after the lock, so on the database it sees what the import before it saved. */
+async function assertAlone(imports: IImportRepository, stamp: string, importId: string): Promise<void> {
+  if (!(await imports.tryLock()) || (await imports.stamp()) !== stamp || (await imports.findById(importId))) {
+    throw new AppError('IMPORT_BUSY', 'Another import just ran. Choose the file again.', 409);
+  }
 }
 
 // dateOrder ('DMY' default = current behaviour) drives which of a slash-
@@ -287,19 +302,20 @@ export function makeImportService(
       }));
     },
 
-    async importServiceCsv(actor, rows, filename) {
+    async importServiceCsv(actor, rows, filename, opts) {
       assertCan(actor, 'import:run');
       if (!Array.isArray(rows) || rows.length === 0) {
         throw new BadRequestError('No data rows provided');
       }
 
+      const stamp = await importRepo.stamp(); // before every other read: assertAlone compares it
       // Two reads upfront — parallel
       const [settings, allStudents] = await Promise.all([
         settingsRepo.getSettings(),
         studentRepo.findAllWithGraduated(), // r25: a graduated student is updated, never made again
       ]);
 
-      const importId = generateId();
+      const importId = opts?.importId ?? generateId();
       const now = new Date().toISOString();
 
       // Detect session date columns — ISO (YYYY-MM-DD) or Excel short-date (DD-MMM / D-MMM-YY)
@@ -553,6 +569,7 @@ export function makeImportService(
         attendance: IServiceAttendanceRepository; sessions: IServiceSessionRepository;
         imports: IImportRepository; students: IStudentRepository;
       }) => {
+        await assertAlone(repos.imports, stamp, importId);
         await repos.attendance.deleteAll();
         await repos.sessions.deleteAll();
 
@@ -573,9 +590,10 @@ export function makeImportService(
 
         // 4. Update import record with final counts
         await repos.imports.save({
-          id: importId, type: 'service', filename, fileHash: '',
+          id: importId, type: 'service', filename, fileHash: importFingerprint('service', rows),
           rowCount: rows.length, sessionsAdded: dateKeys.length, studentsAdded, studentsUpdated,
           status: 'ok', errorMessage: null, importedAt: now, importedBy: actor.id,
+          result: { counts: { studentsAdded, studentsUpdated, sessionsAdded: dateKeys.length }, skipped: report.skippedRows.length, collisions: nameMerges.size },
         });
       };
 
@@ -599,7 +617,7 @@ export function makeImportService(
       return { importId, type: 'service', rowCount: rows.length, studentsAdded, studentsUpdated, sessionsAdded: dateKeys.length, report };
     },
 
-    async importGroupCsv(actor, payload, filename) {
+    async importGroupCsv(actor, payload, filename, opts) {
       assertCan(actor, 'import:run');
 
       const parsed = GroupImportPayloadSchema.safeParse(payload);
@@ -608,6 +626,7 @@ export function makeImportService(
       const { groups } = parsed.data;
       if (groups.length === 0) throw new BadRequestError('No groups found in upload');
 
+      const stamp = await importRepo.stamp(); // before every other read: assertAlone compares it
       // Everything this import needs to read, in one round-trip instead of two
       // separate sequential batches (sessions/attendance used later for the term
       // split). Read BEFORE the delete+write phase below — none of these tables
@@ -623,7 +642,7 @@ export function makeImportService(
         groupIds ? groupIds().catch(() => new Map<string, string>()) : Promise.resolve(new Map<string, string>()),
       ]);
 
-      const importId = generateId();
+      const importId = opts?.importId ?? generateId();
       const now = new Date().toISOString();
       let groupsAdded = 0, studentsAdded = 0, studentsUpdated = 0, rowCount = 0;
 
@@ -872,6 +891,7 @@ export function makeImportService(
         lifegroupAttendance: ILifegroupAttendanceRepository;
         lifegroupLeaderAttendance?: ILifegroupLeaderAttendanceRepository;
       }) => {
+        await assertAlone(repos.imports, stamp, importId);
         await Promise.all([
           repos.lifegroupWeeks.deleteAll(),
           repos.lifegroups.deleteAll(),
@@ -885,7 +905,8 @@ export function makeImportService(
         await repos.lifegroupWeeks.saveMany(weeksToCreate);
         await repos.students.saveMany(studentsToSave);
         if (dedupedAttendance.length > 0) await repos.lifegroupAttendance.saveMany(dedupedAttendance);
-        await repos.imports.save({ id: importId, type: 'lifegroup', filename, fileHash: '', rowCount, sessionsAdded: weeksAdded, studentsAdded, studentsUpdated, status: 'ok', errorMessage: null, importedAt: now, importedBy: actor.id });
+        await repos.imports.save({ id: importId, type: 'lifegroup', filename, fileHash: importFingerprint('lifegroup', (payload as { groups: unknown }).groups), rowCount, sessionsAdded: weeksAdded, studentsAdded, studentsUpdated, status: 'ok', errorMessage: null, importedAt: now, importedBy: actor.id,
+          result: { counts: { groupsAdded, studentsAdded, studentsUpdated, weeksAdded }, skipped: 0, collisions: 0 } }); // a group report skips and merges nobody
       };
 
       if (sql) {

@@ -168,6 +168,10 @@ export interface ILifegroupAttendanceRepository {
 export interface IImportRepository extends IRepository<ImportRecord> {
   findByType(type: 'service' | 'lifegroup'): Promise<ImportRecord[]>;
   deleteAll(): Promise<void>;
+  /** "<row count>|<newest id or ''>": an added, deleted or cleared record changes it. */
+  stamp(): Promise<string>;
+  /** One import writes at a time. Supabase: held until the transaction ends; in memory: always true. */
+  tryLock(): Promise<boolean>;
 }
 
 export interface ISettingsRepository extends IRepository<AppSettings> {

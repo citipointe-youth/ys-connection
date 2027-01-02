@@ -58,6 +58,9 @@ export interface LifegroupAttendance {
 }
 
 // Import record
+/** What an import answered. Numbers only: this is saved and sent back, so never a name. */
+export interface ImportOutcome { counts: Record<string, number>; skipped: number; collisions: number }
+
 export interface ImportRecord {
   id: ID;
   type: 'service' | 'lifegroup';
@@ -71,6 +74,7 @@ export interface ImportRecord {
   errorMessage: string | null;
   importedAt: ISODateString;
   importedBy: string;
+  result?: ImportOutcome | null; // 0081; null on an older record
 }
 
 // A leader's mark for one lifegroup week, from the group report (Leaders Discipleship, spec §6.2).

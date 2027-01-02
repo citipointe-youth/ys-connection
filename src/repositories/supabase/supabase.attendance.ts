@@ -116,6 +116,7 @@ function toImportRecord(row: Record<string, unknown>): ImportRecord {
     errorMessage: (row['error_message'] as string | null) ?? null,
     importedAt: dateIso(row['imported_at']),
     importedBy: row['imported_by'] as string,
+    result: (row['result'] as ImportRecord['result']) ?? null,
   };
 }
 
@@ -570,7 +571,7 @@ export class SupabaseImportRepository implements IImportRepository {
       insert into import_records (
         id, type, filename, file_hash, row_count, sessions_added,
         students_added, students_updated, status, error_message,
-        imported_at, imported_by
+        imported_at, imported_by, result
       )
       values (
         ${record.id},
@@ -584,7 +585,8 @@ export class SupabaseImportRepository implements IImportRepository {
         ${record.status},
         ${record.errorMessage ?? null},
         ${record.importedAt},
-        ${record.importedBy}
+        ${record.importedBy},
+        ${record.result ? this.sql.json(record.result as never) : null}
       )
       on conflict (id) do update set
         type             = excluded.type,
@@ -597,7 +599,8 @@ export class SupabaseImportRepository implements IImportRepository {
         status           = excluded.status,
         error_message    = excluded.error_message,
         imported_at      = excluded.imported_at,
-        imported_by      = excluded.imported_by
+        imported_by      = excluded.imported_by,
+        result           = excluded.result
       returning *
     `;
     return toImportRecord(rows[0]!);
@@ -610,5 +613,16 @@ export class SupabaseImportRepository implements IImportRepository {
 
   async deleteAll(): Promise<void> {
     await this.sql`truncate table import_records cascade`;
+  }
+
+  async stamp(): Promise<string> {
+    const [row] = await this.sql`
+      select count(*)::int as n, (select id from import_records order by imported_at desc, id desc limit 1) as newest from import_records`;
+    return `${row!['n']}|${row!['newest'] ?? ''}`;
+  }
+
+  async tryLock(): Promise<boolean> {
+    const [row] = await this.sql`select pg_try_advisory_xact_lock(7201010081) as locked`; // one number for both import types
+    return row!['locked'] === true;
   }
 }

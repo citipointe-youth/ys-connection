@@ -477,6 +477,13 @@ export class InMemoryImportRepository
       .sort((a, b) => b.importedAt.localeCompare(a.importedAt))
       .map((r) => this.clone(r));
   }
+  async stamp(): Promise<string> {
+    const newest = [...this.store.values()].sort((a, b) => b.importedAt.localeCompare(a.importedAt) || b.id.localeCompare(a.id))[0];
+    return `${this.store.size}|${newest?.id ?? ''}`;
+  }
+  async tryLock(): Promise<boolean> {
+    return true;
+  }
 }
 
 // ---------------------------------------------------------------------------
