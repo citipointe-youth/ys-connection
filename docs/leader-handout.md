@@ -83,7 +83,7 @@ If you do not see **Lifegroup report**, your login does not send reports. Ask yo
 ## 8. Student numbers
 
 - On **Connect**, **Connected** counts only students who have an active leader.
-- On Home, **Not At A Lifegroup Last Week** shows only students who were marked away.
+- On Home, **Not at lifegroup last week** shows only students who were marked away.
 
 ## 9. "Waiting to send"
 

@@ -117,6 +117,9 @@ describe('2 Jan 2027: the Grade 6 button hides while no Grade 6 student came thi
     expect(has6({ trends: { byGrade: [{ grade: 6, uniqueAttenders: 0, prevUniqueAttenders: 0 }] } })).toBe(false);
     expect(has6({ trends: { byGrade: [{ grade: 6, uniqueAttenders: 0, prevUniqueAttenders: 2 }] } })).toBe(true);
     expect(has6({})).toBe(true);
+    // a Student leader's /students is only their own, so it never hides a Grade 6 that comes
+    const sl = mk({ user: { id: 'l9', role: 'leader', quad: 'g79' }, g6: true, students: [s(7, { svcAttended: 3 })], trends: { byGrade: [{ grade: 6, uniqueAttenders: 2 }] } });
+    expect(sl.f._chipGrades([6, 7, 8, 9])).toContain(6);
   });
   it('a saved Grade 6 pick never traps the leader: it reads as All', () => {
     const { f } = mk({ user: quad, g6: true, students: [s(6)], store: { 'yap_grades.q1': '[6]' } });

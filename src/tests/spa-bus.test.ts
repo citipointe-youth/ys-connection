@@ -1647,6 +1647,7 @@ describe('Add a car, edit sheet, More menu (BB-9, BB-10, BB-14, BB-15)', () => {
     await f.busCarOn('rv2');
     expect(f.__s().calls).toEqual([['PATCH', '/bus/run/vehicles/rv2', { running: true }]]); expect(f.__s().toasts).toEqual(['YA Van added']); expect(f.__s().closed).toBe(1);
     const pb = mk({ patchReply: { pulledBack: 2 } }); await pb.busCarOn('rv2'); expect(pb.__s().toasts).toEqual(['YA Van added · 2 students back in it']);
+    const nl = mk({ patchReply: { note: 'Add a leader first' } }); await nl.busCarOn('rv2'); expect(nl.__s().toasts).toEqual(['YA Van added · Add a leader first']);
     const bad = mk({ patchFail: true }); await bad.busCarOn('rv2'); expect(bad.__s().closed).toBe(0); expect(bad.__s().errs).toHaveLength(1);
     const all = mk({ v: view({ vehicles: [view().vehicles[0]] }) }); all.busCarSheet(); expect(all.__s().modal[0]).toContain('New car'); expect(all.__s().modal[0]).toContain('>Cancel<');
   });

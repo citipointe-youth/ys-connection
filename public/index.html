@@ -4199,10 +4199,10 @@ function _gsServer() { return !!(S.user && S.user.role === 'quad' && getMyLeader
 function _gsAll() { const q = _quadOf(S.user) || _leaderQuad() || null; return q ? quadGrades(q) : _seesAll() ? _gradeList() : []; }
 function _gsScope() { return _chipGrades(_gsAll()); }
 // 2 Jan 2027: no Grade 6 filter button while no Grade 6 student came this term or last. Read from what the screen already
-// loaded (/students; a Student leader has only /trends); nothing loaded yet = show it. Buttons only: All still means everyone.
+// loaded (/students; /trends for a Student leader, whose /students is only their own); nothing loaded yet = show it. Buttons only: All still means everyone.
 function _chipGrades(grades) {
   if (!grades.includes(6)) return grades;
-  const st = Cache.getStale('/students'), tr = Cache.getStale('/trends');
+  const st = S.user && S.user.role === 'leader' ? null : Cache.getStale('/students'), tr = Cache.getStale('/trends');
   const seen = Array.isArray(st) ? st.some(s => s.grade === 6 && (s.svcAttended > 0 || s.prevSvcAttended > 0 || s.grpAttended > 0 || s.prevGrpAttended > 0))
     : tr && Array.isArray(tr.byGrade) ? tr.byGrade.some(g => g.grade === 6 && (g.uniqueAttenders > 0 || g.prevUniqueAttenders > 0)) : true;
   return seen ? grades : grades.filter(g => g !== 6);
@@ -19773,6 +19773,7 @@ function busCarSheet() {
 }
 function _busBackText(name, res) { // turning a car on brings back the students it carried last time
   const n = res && res.pulledBack;
+  if (res && res.note) return `${name} added · ${res.note}`; // no leader yet: nobody came back
   return n ? `${name} added · ${n} student${n === 1 ? '' : 's'} back in it` : `${name} added`;
 }
 function busCarOn(id) {
