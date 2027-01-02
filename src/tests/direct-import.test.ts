@@ -100,7 +100,7 @@ describe('an import by the link equals one by the website', () => {
     const got = await link.send(csv, { uploadId });
     const { importId: _i, type: _t, rowCount: _r, report, ...counts } = await web.website(csv);
     expect(got).toMatchObject({ status: 200 });
-    expect(got.body).toEqual({ counts, skipped: report.skippedRows.length, collisions: report.nameCollisions.length, repeat: false });
+    expect(got.body).toEqual({ counts, skipped: report.skippedRows.length, collisions: report.nameCollisions.length, repeat: false, otherImport: false });
     expect(await people(link)).toEqual(await people(web));
     const [a] = await link.repos.imports.findAll(), [b] = await web.repos.imports.findAll();
     expect(a).toEqual({ ...b, id: uploadId, importedBy: 'console' });
@@ -157,7 +157,7 @@ describe('a scheduled repeat', () => {
     const [rec] = await t.repos.imports.findAll();
     const after = vi.spyOn(t.services.reconcile, kind === 'service' ? 'rematch' : 'run');
     at('2027-02-05T21:59:00.000Z');
-    expect((await t.send(csv)).body).toEqual({ ...rec!.result, repeat: true });
+    expect((await t.send(csv)).body).toEqual({ ...rec!.result, repeat: true, otherImport: false });
     expect(await t.repos.imports.findAll()).toHaveLength(1);
     expect(after).toHaveBeenCalledTimes(1);
     at('2027-02-05T22:01:00.000Z');
@@ -273,6 +273,56 @@ describe('refusals', () => {
     vi.spyOn(t.services.importService, 'importServiceCsv').mockRejectedValueOnce(
       new ZodError([{ code: 'custom', path: ['Ava Sample'], message: 'bad value Ava Sample' }]));
     await t.refused(await t.send(SERVICE), 'IMPORT_UNREADABLE', 400);
+  });
+});
+
+describe('otherImport: a person imported another file of this kind lately', () => {
+  const OTHER = { service: SERVICE.replace('9,Y,N', '9,N,Y'), groups: GROUPS.replace('Y,N', 'N,Y') };
+  it.each(files)('%s: set when this upload imports over it, in the reply, its replay and the status reply', async (kind, csv) => {
+    const t = await setup(), uploadId = randomUUID();
+    await t.website(OTHER[kind]);
+    at('2027-02-05T10:05:00.000Z');
+    const r = await t.send(csv, { uploadId });
+    expect(r.body).toMatchObject({ repeat: false, otherImport: true });
+    expect(r.text).not.toMatch(/u-admin|Admin|file\.csv|importedBy/);
+    expect((await t.send(csv, { uploadId })).body).toEqual(r.body);
+    const { repeat: _r, ...sent } = r.body;
+    expect((await t.status(uploadId)).body).toEqual({ landed: true, ...sent });
+    expect((await t.repos.imports.findById(uploadId))!.result).not.toHaveProperty('otherImport');
+  });
+  it('the last 6 hours for an import, the last 12 for a repeat', async () => {
+    const t = await setup(), uploadId = randomUUID();
+    await t.record({ importedAt: '2027-02-05T04:00:00.000Z' }); // 6 h before NOW
+    expect((await t.send(SERVICE, { uploadId })).body).toMatchObject({ repeat: false, otherImport: true });
+    at('2027-02-05T10:00:00.001Z');
+    expect((await t.status(uploadId)).body.otherImport).toBe(false);
+    expect((await t.send(SERVICE, { byHand: true })).body).toMatchObject({ repeat: false, otherImport: false });
+    at('2027-02-05T16:00:00.000Z');
+    expect((await t.send(SERVICE)).body).toMatchObject({ repeat: true, otherImport: true });
+    at('2027-02-05T16:00:00.001Z');
+    expect((await t.send(SERVICE)).body).toMatchObject({ repeat: true, otherImport: false });
+  });
+  it('a repeat skipped over a newer import by a person says so', async () => {
+    const t = await setup();
+    expect((await t.send(SERVICE)).body.otherImport).toBe(false);
+    at('2027-02-05T11:00:00.000Z');
+    await t.website(OTHER.service);
+    expect((await t.send(SERVICE)).body).toMatchObject({ repeat: true, otherImport: true });
+  });
+  it('not set by this link\'s own earlier file, the same file by the website, or the other kind', async () => {
+    const t = await setup();
+    await t.send(OTHER.service);
+    await t.website(SERVICE);
+    await t.website(GROUPS);
+    expect((await t.send(SERVICE)).body).toMatchObject({ repeat: true, otherImport: false });
+    expect((await t.send(SERVICE, { byHand: true })).body).toMatchObject({ repeat: false, otherImport: false });
+  });
+  it('busy because this very upload was just saved: still said', async () => {
+    const t = await setup();
+    await t.website(OTHER.service);
+    const real = t.services.importService.importServiceCsv;
+    vi.spyOn(t.services.importService, 'importServiceCsv').mockImplementationOnce(async (...a) => { await real(...a); throw new AppError('IMPORT_BUSY', 'x', 409); });
+    expect((await t.send(SERVICE)).body).toMatchObject({ repeat: false, otherImport: true });
   });
 });
 

@@ -107,7 +107,8 @@ No rev change. `LINK_REV` stays 32; `MIN_CONSOLE_REV` stays 12. Additive and opt
 - `MIN_CONSOLE_REV` stays 12. Fixtures: `claim-request-rev37.json`, `claim-response-rev37.json`, `push-consent-lookup-mismatches-rev37.json`, `consents-response-rev37.json` (+ manifest).
 
 ## 2027-01-02: attendance files over the link (no rev; YS ships first; migration `0081`)
-- **`POST /sync/import`** `{contractVersion, consoleId, uploadId, type: service|groups, filename (1-200), csv, byHand}` -> `{counts, skipped, collisions, repeat}`. `counts` = `studentsAdded`, `studentsUpdated` and `sessionsAdded` (service) or `groupsAdded` and `weeksAdded` (groups).
-- **`POST /sync/import/status`** `{contractVersion, consoleId, uploadId}` -> `{landed: false}` or `{landed: true, counts, skipped, collisions}`; only for an import this link made.
+- **`POST /sync/import`** `{contractVersion, consoleId, uploadId, type: service|groups, filename (1-200), csv, byHand}` -> `{counts, skipped, collisions, repeat, otherImport}`. `counts` = `studentsAdded`, `studentsUpdated` and `sessionsAdded` (service) or `groupsAdded` and `weeksAdded` (groups).
+- **`POST /sync/import/status`** `{contractVersion, consoleId, uploadId}` -> `{landed: false}` or `{landed: true, counts, skipped, collisions, otherImport}`; only for an import this link made.
+- `otherImport` (boolean): somebody else (not this link) imported another file of the same kind in the last 6 hours, 12 on a `repeat`. The console then warns. Never who, or the filename; an older app leaves it out, which the console reads as false.
 - Codes: `UNKNOWN_CONSOLE` 403, `IMPORT_TOO_LARGE` 413, `IMPORT_UNREADABLE` / `IMPORT_WRONG_TYPE` / `IMPORT_EMPTY` / `VALIDATION_ERROR` 400, `IMPORT_HALF_SIZE` / `IMPORT_ID_REUSED` / `IMPORT_BUSY` / `LINK_CONTRACT_MISMATCH` 409, `IMPORT_DAILY_CAP` 429. Rules: `elvanto-link.md`.
 - New routes, so `LINK_REV` stays 37: an older console never calls them, and an older app answers 404 `NOT_FOUND` (the console then uploads by the website).

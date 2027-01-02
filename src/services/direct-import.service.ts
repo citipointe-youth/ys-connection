@@ -17,6 +17,7 @@ import { parseBody } from './sync.service';
 const MAX_BYTES = 4_000_000;
 const MAX_PER_DAY = 20;
 const REPEAT_MS = 12 * 3_600_000;
+const OTHER_MS = 6 * 3_600_000; // the console's own window for "already imported recently" on the website route
 const CONSOLE: Actor = { id: 'console', role: 'admin', displayName: 'Console', grade: null, quad: null };
 
 const REFUSALS = {
@@ -48,8 +49,9 @@ export interface DirectImportDeps {
   afterImport: (kind: 'service' | 'lifegroup') => Promise<unknown>;
   errorLog: Pick<ErrorLogService, 'record'>;
 }
-export type DirectImportReply = ImportOutcome & { repeat: boolean };
-export type DirectImportStatus = { landed: false } | ({ landed: true } & ImportOutcome);
+/** otherImport: somebody else imported another file of this kind lately, so the console warns. Never who, or which file. */
+export type DirectImportReply = ImportOutcome & { repeat: boolean; otherImport: boolean };
+export type DirectImportStatus = { landed: false } | ({ landed: true; otherImport: boolean } & ImportOutcome);
 export type DirectImportService = ReturnType<typeof makeDirectImportService>;
 
 export function makeDirectImportService(d: DirectImportDeps) {
@@ -64,6 +66,9 @@ export function makeDirectImportService(d: DirectImportDeps) {
     if (!(await d.link.listConsoles()).some((c) => c.consoleId === id)) throw refuse('UNKNOWN_CONSOLE');
   }
   const ours = (r: ImportRecord | null): ImportOutcome | null => (r?.importedBy === CONSOLE.id && r.result ? r.result : null);
+  const otherIn = (sameKind: ImportRecord[], hash: string | null, now: number, ms: number): boolean =>
+    sameKind.some((r) => r.importedBy !== CONSOLE.id && r.fileHash !== hash && now - Date.parse(r.importedAt) <= ms);
+  const otherThan = async (r: ImportRecord) => otherIn(await d.imports.findByType(r.type), r.fileHash, Date.now(), OTHER_MS);
 
   async function run(body: unknown): Promise<DirectImportReply> {
     const req = parseBody(DirectImportRequest, body);
@@ -78,10 +83,10 @@ export function makeDirectImportService(d: DirectImportDeps) {
     const kind = file?.type === 'groups' ? 'lifegroup' : 'service';
     const hash = file && importFingerprint(kind, file.type === 'groups' ? file.groups : file.rows);
     /** This upload landed before: its own counts, never a second import. */
-    const landed = (r: ImportRecord): DirectImportReply => {
+    const landed = async (r: ImportRecord): Promise<DirectImportReply> => {
       const result = ours(r);
       if (!result || r.fileHash !== hash) throw refuse('IMPORT_ID_REUSED');
-      return { ...result, repeat: false };
+      return { ...result, repeat: false, otherImport: await otherThan(r) };
     };
     if (before) return landed(before);
 
@@ -95,7 +100,7 @@ export function makeDirectImportService(d: DirectImportDeps) {
       const repeat = sameKind.find((r) => r.fileHash === hash && r.result && now - Date.parse(r.importedAt) <= REPEAT_MS);
       if (repeat) {
         await d.afterImport(kind).catch(() => undefined);
-        return { ...repeat.result!, repeat: true };
+        return { ...repeat.result!, repeat: true, otherImport: otherIn(sameKind, hash, now, REPEAT_MS) };
       }
       const last = file.type === 'groups' ? (await d.lifegroups.findRoll()).length : sameKind[0]?.rowCount ?? 0;
       if (sizeOf(file, leaderTagRe(leaderTag)) * 2 < last) throw refuse('IMPORT_HALF_SIZE');
@@ -108,11 +113,12 @@ export function makeDirectImportService(d: DirectImportDeps) {
       const { importId: _id, type: _type, rowCount: _rows, report, ...counts } = file.type === 'groups'
         ? await d.importService.importGroupCsv(CONSOLE, { groups: file.groups }, req.filename, opts)
         : await d.importService.importServiceCsv(CONSOLE, file.rows, req.filename, opts);
-      return { counts, skipped: report.skippedRows.length, collisions: report.nameCollisions.length, repeat: false };
+      return { counts, skipped: report.skippedRows.length, collisions: report.nameCollisions.length, repeat: false,
+        otherImport: otherIn(sameKind, hash, now, OTHER_MS) };
     } catch (e) {
       if (e instanceof AppError && e.code === 'IMPORT_BUSY') { // maybe the first send of this very upload, whose reply was lost
         const saved = await d.imports.findById(req.uploadId);
-        if (saved) return landed(saved);
+        if (saved) return await landed(saved);
       }
       if (e instanceof BadRequestError) throw refuse('IMPORT_EMPTY'); // the importer's own "nobody is ticked, this would erase what is saved"
       if (e instanceof ZodError) throw refuse('IMPORT_UNREADABLE'); // zod's text can quote a row
@@ -123,8 +129,8 @@ export function makeDirectImportService(d: DirectImportDeps) {
   async function status(body: unknown): Promise<DirectImportStatus> {
     const req = parseBody(DirectImportStatusRequest, body);
     await checkConsole(req.consoleId);
-    const result = ours(await d.imports.findById(req.uploadId));
-    return result ? { landed: true, ...result } : { landed: false };
+    const record = await d.imports.findById(req.uploadId), result = ours(record);
+    return record && result ? { landed: true, ...result, otherImport: await otherThan(record) } : { landed: false };
   }
 
   return {
