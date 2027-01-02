@@ -412,3 +412,12 @@ describe('guards and wiring', () => {
     expect(c.BACKUP_STALE_MS).toBe(BACKUP_STALE_MS);
   });
 });
+
+describe("the Is it working? count after a save is settled on Elvanto link", () => {
+  const F = loadFns(["_lkUcLeft"], "let A = { unclear: 2 }; const _aw = { n: 8 }; const _attnMine = () => A, _attnPaint = () => {};", ["_lkUcLeft", "A", "_aw"]);
+  it("keeps the page count on a plain load, and drops by one when the last save settles", () => {
+    F._lkUcLeft(2); expect(F._aw.n).toBe(8);
+    F._lkUcLeft(-1); expect(F._aw.n).toBe(8);
+    F._lkUcLeft(-1); expect(F._aw.n).toBe(7);
+  });
+});

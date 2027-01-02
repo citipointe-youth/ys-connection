@@ -16703,8 +16703,8 @@ function _lkUmNote(type, caps) {
 }
 // Saved / Not saved settled the row: Landed / Not landed have nothing left to mark.
 function _lkRcDone(id) { const r = _LK_RC[id]; return !!r && (r.state === 'saved' || r.state === 'not-saved'); }
-// One fewer unclear save: the badges follow at once, with no new read (n = the new count, or -1 = one settled).
-function _lkUcLeft(n) { const a = _attnMine(); if (a) { a.unclear = n < 0 ? Math.max(0, a.unclear - 1) : n; if (typeof _aw !== 'undefined') _aw.n = null; _attnPaint(); } }
+// One fewer unclear save: the badges follow at once, with no new read (n = the new count, or -1 = one settled). Is it working? counts them as one row, so its count moves only at none or some.
+function _lkUcLeft(n) { const a = _attnMine(); if (a) { const was = !!a.unclear; a.unclear = n < 0 ? Math.max(0, a.unclear - 1) : n; if (typeof _aw !== 'undefined' && _aw.n) _aw.n += !!a.unclear - was; _attnPaint(); } }
 async function _lkRecheck(id) {
   const draw = () => {
     const el = document.getElementById('lk-rc-' + id); if (el) el.outerHTML = _lkRcHtml(id, { recheck: 'live' });
