@@ -275,17 +275,11 @@ describe('rows are skipped off screen only where their height is known before dr
   };
   const kid = { id: 's', firstName: 'Ava', lastName: 'Sample', svcAttended: 10, svcTotal: 10, grpAttended: 10, grpTotal: 10, prevSvcAttended: 10, prevSvcTotal: 10, prevGrpAttended: 10, prevGrpTotal: 10 };
   const long = { ...kid, firstName: 'Aaliyah-Josephine', lastName: 'Dummyton' };
-  it('only a one-line row whose name cannot wrap', () => {
-    expect(rowClass(kid, 'line')).toBe('srow-w cv');
-    expect(rowClass(long, 'line')).toBe('srow-w');
-    expect(rowClass(kid, 'reason')).toBe('srow-w'); // two lines: the height varies with the text and the width
-    expect(rowClass(long, 'reason')).toBe('srow-w');
+  it('a student row is two lines in every view (2 Jan 2027), so none is skipped', () => {
+    for (const s of [kid, long]) for (const m of ['line', 'reason']) expect(rowClass(s, m)).toBe('srow-w');
   });
-  it('the placeholder is the inside height of the row', () => {
-    expect(html).toContain('.srow-w.cv{content-visibility:auto;contain-intrinsic-height:auto 44px}');
-  });
-  it('check-in rows and Connect cards vary with their text, so they are never skipped', () => {
-    const skips = html.split('\n').filter((l) => /content-visibility:auto/.test(l) && !l.startsWith('.srow-w') && !/^\s*(\/\*|\*|\/\/)/.test(l));
+  it('nothing varies with its text and is skipped', () => {
+    const skips = html.split('\n').filter((l) => /content-visibility:auto/.test(l) && !/^\s*(\/\*|\*|\/\/)/.test(l));
     expect(skips).toEqual([]);
   });
 });

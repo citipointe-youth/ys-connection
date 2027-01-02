@@ -1,6 +1,6 @@
 // L4 T4 (RW-X1, RW-Q1-Q5, RW-B1, RW-?3, RW-?4, LT-B2, LT-B3, LT-X2, IP-?4): one student row renderer.
 import { describe, expect, it } from 'vitest';
-import { loadFns, loadIndexHtml } from './helpers/extract-fn';
+import { loadFns } from './helpers/extract-fn';
 
 const FNS = ['studentRow', 'studentListHtml', '_studentResultsHtml', '_sortedStudents', 'sortStud', '_streamQual', '_lgAbbr', 'dncChip'];
 function mk(opts: { lgOn?: boolean; grades?: number[] | null; bday?: boolean } = {}) {
@@ -41,7 +41,7 @@ describe('L4 T4 studentRow', () => {
   });
   it('no DOB', () => {
     const f = mk();
-    for (const m of ['line', 'two', 'reason']) {
+    for (const m of ['line', 'reason']) {
       const h = f.studentRow(f.st({}), m);
       expect(h).not.toContain('2010');
       expect(h).not.toContain('4 Mar');
@@ -63,7 +63,7 @@ describe('L4 T4 studentRow', () => {
   it('DNC chip on line mode', () => {
     const f = mk();
     expect(f.studentRow(f.st({ dnc: true }), 'line')).toContain('c-dnc');
-    expect(f.studentRow(f.st({ dnc: true }), 'two')).toContain('c-dnc');
+    expect(f.studentRow(f.st({ dnc: true }), 'reason')).toContain('c-dnc');
   });
   it('sort header is a button with aria-sort, and toggles direction', () => {
     const f = mk();
@@ -85,8 +85,15 @@ describe('L4 T4 studentRow', () => {
   });
   it('reason line text', () => {
     const f = mk();
-    expect(f.studentRow(f.st({}), 'reason')).toContain('Youth 3/10, was 8/10 · LG 1/6, was 5/6');
-    expect(f.studentRow(f.st({}), 'two')).toContain('Youth 3/10 · LG 1/6');
+    expect(f.studentRow(f.st({}), 'reason').replace(/<[^>]+>/g, '')).toContain('Youth 3/10, was 8/10 · LG 1/6, was 5/6');
+    expect(f.studentRow(f.st({}), 'reason')).not.toContain('Gr 11'); // Health and My connections show no grade, as before
+  });
+  it('2 Jan 2027: All is the Health row, and keeps its grade, red, arrows and last term', () => {
+    const f = mk(), strip = (h: string) => h.replace(/<[^>]+>/g, '');
+    expect(strip(f.studentRow(f.st({}), 'line'))).toContain('Youth 3/10, was 8/10 · LG 1/6, was 5/6');
+    expect(f.studentRow(f.st({}), 'line')).toContain('<span class="s-gr">Gr 11</span>');
+    expect(f.studentRow(f.st({}), 'line', { hideGr: true })).not.toContain('Gr 11');
+    expect(f.studentRow(f.st({}), 'line')).toContain('class="srow two"');
   });
   it('escapes name', () => {
     const f = mk();
@@ -94,10 +101,4 @@ describe('L4 T4 studentRow', () => {
     expect(h).toContain('&lt;b&gt;');
     expect(h).not.toContain('<b>');
   });
-});
-
-// Step 7 re-run (students-list 1366): the sort buttons' text-align:inherit (0,2,1) beat the right-align rule (0,2,0),
-// so Gr / Youth / LG sat 25-50 px left of their values. The right-align rule now names the buttons too.
-it('step 7: header sort labels right-align over their values', () => {
-  expect(loadIndexHtml()).toContain('.stu-hdr>*:not(:first-child),.stu-hdr>button[aria-sort]:not(:first-child){text-align:right}');
 });

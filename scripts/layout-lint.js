@@ -7,8 +7,7 @@ function layoutLint() {
   // px?: the exact size }. Keep each reason, and match narrowly so a new finding still fails.
   const ALLOW = [
     { rule: 'overlap', sel: 'sr-only|visually-hidden', why: 'screen-reader text is clipped to 1px on purpose' },
-    { rule: 'wrap', sel: 'button\\.srow\\.two', why: 'YS: the Health/My connections row is two lines by design (name over the stats); (g) and (c) still check it' },
-    { rule: 'wrap', sel: 'button\\.srow\\.all\\.wrap', why: 'YS: in the All table a name over 16 characters wraps under itself on purpose (studentRow adds .wrap) rather than being cut; (g) still checks for mid-word breaks' },
+    { rule: 'wrap', sel: 'button\\.srow\\.two', why: 'YS: the student row is two lines by design (name over the stats); (g) and (c) still check it' },
     { rule: 'tight', sel: '\\.pb\\b', why: 'YS: a progress bar (.pb) sits right under or over its own label by design (matched on sel | with)' },
     { rule: 'overlap', sel: 'button\\.srow-ic \\| .*button\\.srow\\b', why: 'YS: the Call/text button sits over the row on purpose, in the empty 68 px last grid column the row keeps for it (7 Dec: first seen once the hard students had numbers)' },
     { rule: 'wrap', sel: 'th\\.ic-lgc[^|]*> button\\.ic-lgh', why: 'YS Lifegroups matrix: a lifegroup name heads its column and wraps to two lines (clamped) on purpose; (g) still checks for mid-word breaks' },
@@ -19,7 +18,6 @@ function layoutLint() {
     { rule: 'wrap', sel: '^div#lk-iam-list > button\\.lk-opt$', text: '^Ovie-Dummyton-Codeman-Sample-', why: 'the run\'s own 60-character test leader wraps at the hyphens in "Who are you?"; nothing is cut' },
     { rule: 'tight', sel: '^div\\.connect-leader > div\\.connect-leader-sub \\| div\\.connect-leader > div\\.connect-leader-head$', px: 0, why: 'YS Connect card: the 40 px edit icon button (no border or fill, icon centred) ends where the + Add Students row starts, so the drawn parts stay apart' },
     { rule: 'overflow', sel: '^div#ic-grid > table$', why: 'YS Assign leaders: the table scrolls sideways inside #ic-grid on purpose (the screen says so); overflow-x:auto computes overflow-y to auto, so the scroller test below misses it' },
-    { rule: 'midword', sel: '^button\\.srow\\.all\\.wrap > span\\.s-nm$', text: '^Aaliyah-Josephine Dummyton-Featherstoneh', why: 'known, minor, app side: the run\'s 44-character test name breaks inside its last word in the narrower "Not seen" fold at 390; drop this line when the row is changed' },
     { rule: 'tight', sel: '^tbody > tr\\.ic-lg-visit \\| tbody > tr$', why: 'YS Lifegroups matrix: a visitor row touches the row above like any table row' },
   ];
   const out = [];

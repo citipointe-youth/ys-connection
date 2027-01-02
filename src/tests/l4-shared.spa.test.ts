@@ -8,11 +8,9 @@ const block = (html.match(/\/\* L4 START \*\/[\s\S]*?\/\* L4 END \*\//) ?? [''])
 describe('L4 shared CSS', () => {
   it('has the block with every pinned grid', () => {
     expect(block).toContain('/* L4 START */');
-    for (const g of ['minmax(0,1fr) 22px 44px 40px 68px', 'minmax(0,1fr) 40px 64px 64px 68px', 'minmax(0,1fr) 40px 64px 64px 64px 64px 68px',
+    for (const g of ['minmax(0,1fr) auto', 'minmax(0,1fr) 68px',
       'minmax(0,1fr) 440px', 'minmax(0,1fr) 420px']) expect(block).toContain(g);
     expect(block).not.toContain('.hero-stats'); // D6: the hero has no stat grid (review-L4 #8 dead CSS)
-    expect(block).toContain('@container (min-width:700px)');
-    expect(block).toContain('container-type:inline-size');
   });
   it('only 600 / 1024 / 1366 breakpoints, tokens only (no hex)', () => {
     const widths = [...block.matchAll(/@media[^{]*?(?:min|max)-width:\s*([\d.]+)px/g)].map((m) => m[1]);

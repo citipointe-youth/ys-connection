@@ -54,9 +54,9 @@ describe('L4 T7 Students screen', () => {
   it('defaults', () => {
     expect(mk({ user: { id: 'a', role: 'admin' } }).f._stuView()).toBe('health');
     expect(mk({ user: { id: 'o', role: 'oversight', quad: null } }).f._stuView()).toBe('health');
-    expect(mk({ user: { id: 'q', role: 'quad', quad: 'g79' }, me: 'L1' }).f._stuView()).toBe('mine');
-    expect(mk({ user: { id: 'q', role: 'quad', quad: 'g79' } }).f._stuView()).toBe('all');
-    expect(mk({ user: { id: 'l', role: 'leader', leaderId: 'L1' }, me: 'L1' }).f._stuView()).toBe('mine');
+    expect(mk({ user: { id: 'q', role: 'quad', quad: 'g79' }, me: 'L1' }).f._stuView()).toBe('health');
+    expect(mk({ user: { id: 'q', role: 'quad', quad: 'g79' } }).f._stuView()).toBe('health');
+    expect(mk({ user: { id: 'l', role: 'leader', leaderId: 'L1' }, me: 'L1' }).f._stuView()).toBe('health');
     expect(mk({ view: 'all' }).f._stuView()).toBe('all');
   });
   it('showing never calls setMyLeaderId', () => {

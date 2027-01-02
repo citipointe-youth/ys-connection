@@ -51,36 +51,28 @@
 /* ui-tokens END */
 /* L4 START */
 /* L4: Students list rows, two panes, call sheet, calm Home hero, bell dot, grade picker. The only L4 CSS (spa-ui.md). */
-.stu-card{container-type:inline-size;background:var(--surface);border-radius:var(--r);box-shadow:var(--sh-1);border:1px solid var(--line-2);overflow:clip;margin-bottom:var(--s3)} /* clip, not hidden: hidden makes the card a scroll box and the sticky .stu-hdr never sticks */
+.stu-card{background:var(--surface);border-radius:var(--r);box-shadow:var(--sh-1);border:1px solid var(--line-2);overflow:clip;margin-bottom:var(--s3)} /* clip, not hidden: hidden makes the card a scroll box and the sticky .stu-hdr never sticks */
 .stu-card>.srow-w+.srow-w{border-top:1px solid var(--line)}
 .srow-w{position:relative}
-.srow{display:grid;grid-template-columns:minmax(0,1fr) 22px 44px 40px 68px;gap:8px;align-items:center;width:100%;min-height:44px;padding:0 0 0 var(--s4);border:0;background:var(--surface);font:inherit;font-size:var(--f-15);color:var(--ink);text-align:left;cursor:pointer;white-space:nowrap;transition:background var(--t-press) var(--ease-out)}
+.srow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center;width:100%;min-height:44px;padding:0 0 0 var(--s4);border:0;background:var(--surface);font:inherit;font-size:var(--f-15);color:var(--ink);text-align:left;cursor:pointer;white-space:nowrap;transition:background var(--t-press) var(--ease-out)}
 .srow:active{background:var(--surface-2)}
 .srow[aria-current="true"]{background:var(--accent-tint);box-shadow:inset 3px 0 0 var(--accent)}
-/* Item 10: a one-line student row off screen is not styled or laid out until it comes near. 44px is its inside height, so
-   nothing moves on a repaint, Back or a scroll up (scripts/check-scroll.mts). Wrapping names, two-line rows, check-in rows and
-   Connect cards vary with their text: always drawn. Skipping clips to the row, so its focus rings are drawn inwards. */
-.srow-w.cv{content-visibility:auto;contain-intrinsic-height:auto 44px}
+/* Item 10: every student row is two lines and varies with its text, so none is skipped off screen (content-visibility). */
 .srow-w>button:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
 .srow.two{grid-template-columns:minmax(0,1fr) 68px;min-height:56px;padding-top:var(--s1);padding-bottom:var(--s1)}
 .srow.wrap{white-space:normal;min-height:60px;padding-top:var(--s1);padding-bottom:var(--s1)}
 .srow .s-nm{min-width:0;overflow:hidden;text-overflow:ellipsis;font-weight:600;display:block}
 .srow.wrap .s-nm{overflow-wrap:anywhere}
-.srow .s-t{display:block}.srow.all .s-nm,.srow .s-t{padding-left:14px}.srow .s-nm .ct-dot{margin-left:-14px}
+.srow .s-t{display:block;padding-left:14px}.srow .s-gr{margin-left:6px;font-size:var(--f-13);font-weight:400;color:var(--ink-2)}.srow .s-nm .ct-dot{margin-left:-14px}
 .srow .s-sub{display:block;margin-top:var(--s1);font-size:var(--f-13);color:var(--ink-2);font-weight:400;white-space:normal}
 .srow .s-n{font-size:var(--f-13);color:var(--ink-2);text-align:right;font-variant-numeric:tabular-nums}
 .srow .s-n.low{color:var(--bad);font-weight:700}
-.srow .s-prev{display:none}
 .srow-ic{position:absolute;right:6px;top:50%;transform:translateY(-50%);width:62px;height:32px;padding:0;border:1px solid var(--line-2);border-radius:var(--r-sm);background:var(--surface);color:var(--accent);font:inherit;font-size:var(--f-12);font-weight:600;display:flex;align-items:center;justify-content:center;cursor:pointer}
 .srow-ic::after{content:'';position:absolute;inset:-6px} /* 44px to tap */
 .srow-ic:active{background:var(--surface-2)}
-.stu-hdr{position:sticky;white-space:nowrap;top:var(--hdr-h,0px);z-index:5;height:28px;display:grid;grid-template-columns:minmax(0,1fr) 22px 44px 40px 68px;gap:8px;align-items:center;padding-left:var(--s4);background:var(--surface-2);border-bottom:1px solid var(--line);font-size:var(--f-12);color:var(--ink-2)}
+.stu-hdr{position:sticky;white-space:nowrap;top:var(--hdr-h,0px);z-index:5;display:flex;gap:var(--s5);align-items:center;padding-left:var(--s4);background:var(--surface-2);border-bottom:1px solid var(--line);font-size:var(--f-12);color:var(--ink-2)}
 .stu-hdr button[aria-sort]{border:0;background:none;font:inherit;color:inherit;padding:0;text-align:inherit;cursor:pointer;height:28px}
 .stu-hdr button[aria-sort="ascending"],.stu-hdr button[aria-sort="descending"]{color:var(--ink);font-weight:700}
-.stu-hdr .s-prev{display:none}
-.stu-hdr>*:not(:first-child),.stu-hdr>button[aria-sort]:not(:first-child){text-align:right} /* step-6 screenshot #3: headers over the right-aligned .s-n values */
-@media(min-width:600px){.srow,.stu-hdr{grid-template-columns:minmax(0,1fr) 40px 64px 64px 68px}.srow.two{grid-template-columns:minmax(0,1fr) 68px}}
-@container (min-width:700px){.srow.all,.stu-hdr.all{grid-template-columns:minmax(0,1fr) 40px 64px 64px 64px 64px 68px}.srow.all .s-prev,.stu-hdr.all .s-prev{display:block}}
 .stu-two>.stu-pane{display:none}
 @media(min-width:1024px){
   .stu-two{display:grid;grid-template-columns:minmax(0,1fr) 440px;gap:24px;max-width:1100px;align-items:start}
@@ -7444,14 +7436,12 @@ const AR_SEC = [
 // STUDENTS
 // ============================================================
 let _sS = { students:[], leaderNames:new Set(), search:'', df:new Set(), sort:{key:'', dir:1}, grad:[], mine:[] };
-// L4 T7 (HC-X1): one Students screen, views My connections / Health / All (per session, yap_stu_view; HC-?2 A defaults).
+// L4 T7 (HC-X1): one Students screen, views My connections / Health / All (per session, yap_stu_view).
 function _stuView() {
   let v = null;
   try { v = sessionStorage.getItem('yap_stu_view'); } catch {}
   if (v === 'mine' || v === 'health' || v === 'all') return v;
-  const r = S.user && S.user.role;
-  if (r === 'admin' || r === 'oversight') return 'health';
-  return getMyLeaderId() ? 'mine' : 'all';
+  return 'health'; // 2 Jan 2027 (operator): every login opens on Health
 }
 function _stuSetView(v) { try { sessionStorage.setItem('yap_stu_view', v); } catch {} renderStudents(); }
 // HC-B1: the leader My connections shows. "Showing" changes only this, never the device "I am" (Follow Up, push, check-in author).
@@ -7479,10 +7469,10 @@ function sortStud(key) {
 }
 // "LG" for the default Lifegroup label; a renamed small group keeps its own word.
 function _lgAbbr() { const w = L('smallGroup'); return /^life ?group$/i.test(w) ? 'LG' : w; }
-// L4 T4 (RW-X1): THE student row. mode 'line' (All: Name · Gr · Youth · LG · icon), 'two' (name, then
-// "Youth 3/10 · LG 1/6"), 'reason' (Health: "Youth 3/10, was 8/10 · LG 1/6, was 5/6"). No DOB (RW-B1), a cake in the
-// birthday week (RW-?4), the DNC chip on every mode (LT-B2), an arrow instead of status chips (RW-Q5). The call icon
-// is a sibling button (never nested), drawn only when the server sent a number.
+// L4 T4 (RW-X1): THE student row, one style in every view (2 Jan 2027, operator: the Health row). Name, then
+// "Youth 3/10, was 8/10 · LG 1/6, was 5/6". mode 'line' (All) also keeps what its old table row had: Gr after the name
+// (not while one grade is picked), red under half and the trend arrow. No DOB (RW-B1), a cake in the birthday week (RW-?4),
+// the DNC chip on every row (LT-B2). Call/text is a sibling button (never nested), drawn only when the server sent a number.
 // L2-SPA (8.1): the contact dot before a row's name, from the list item's contact. T5 (7 Dec, operator): only the two
 // states that need a look draw one (waiting amber, dnc red); ok/assumed (green) and unmarked (grey) are quiet.
 // The name keeps its 14px left padding either way (.srow .s-nm), so names line up with and without a dot.
@@ -7497,31 +7487,19 @@ function studentRow(s, mode, opts) {
   const trend = (a, t, pa, pt) => { const q = _streamQual(a, t, pa, pt); return q === 'declining' || q === 'stopped' ? 'down' : q === 'rising' ? 'up' : ''; };
   const sTr = trend(s.svcAttended, s.svcTotal, s.prevSvcAttended, s.prevSvcTotal), gTr = trend(s.grpAttended, s.grpTotal, s.prevGrpAttended, s.prevGrpTotal);
   const frac = (a, t) => t > 0 ? `${a}/${t}` : '-';
-  const cell = (a, t, tr, extra) => `<span class="s-n${t > 0 && a / t < 0.5 ? ' low' : ''}${extra || ''}">${frac(a, t)}${tr ? icS(tr === 'down' ? 'arrd' : 'arru') : ''}</span>`;
+  const all = mode === 'line', gr = all && !o.hideGr && s.grade != null ? `<span class="s-gr">Gr ${esc(s.grade)}</span>` : '';
+  const now = (a, t, tr) => all && t > 0 ? `<span class="s-n${a / t < 0.5 ? ' low' : ''}">${frac(a, t)}${tr ? icS(tr === 'down' ? 'arrd' : 'arru') : ''}</span>` : frac(a, t);
+  const part = (w, a, t, pa, pt, tr) => `<span style="white-space:nowrap">${esc(w)} ${now(a, t, tr)}, was ${frac(pa, pt)}</span>`; // a narrow phone breaks between Youth and LG
+  const sub = part(svc, s.svcAttended, s.svcTotal, s.prevSvcAttended, s.prevSvcTotal, sTr) + (lg ? ' · ' + part(lgW, s.grpAttended, s.grpTotal, s.prevGrpAttended, s.prevGrpTotal, gTr) : '');
   const sr = (w, a, t, tr) => t > 0 ? `${w} ${a} of ${t}${tr ? ', ' + tr : ''}` : `${w} none`;
   const label = [name, s.dnc ? 'Do not contact' : '', sr(svc, s.svcAttended, s.svcTotal, sTr), lg ? sr(lgW, s.grpAttended, s.grpTotal, gTr) : ''].filter(Boolean).join(', ');
-  const nm = `${_contactDot(s.contact)}${esc(name)}${_isBirthdayInWeek(s.dateOfBirth, new Date()) ? `<span aria-label="Birthday this week" role="img">${icS('cake')}</span>` : ''}${dncChip(s)}`;
-  const wrap = name.length > 16 ? ' wrap' : ''; // 16: the Call/text button leaves a phone that much
-  let inner, cls, cv = ''; // item 10: ' cv' = a row of known height (see the CSS)
-  if (mode === 'line') {
-    cls = 'srow' + (o.all ? ' all' : '') + wrap;
-    cv = wrap ? '' : ' cv';
-    inner = `<span class="s-nm">${nm}</span><span class="s-n">${o.hideGr || s.grade == null ? '' : esc(s.grade)}</span>`
-      + cell(s.svcAttended, s.svcTotal, sTr) + (lg ? cell(s.grpAttended, s.grpTotal, gTr) : '<span></span>')
-      + cell(s.prevSvcAttended, s.prevSvcTotal, '', ' s-prev') + (lg ? cell(s.prevGrpAttended, s.prevGrpTotal, '', ' s-prev') : '<span class="s-prev"></span>')
-      + '<span></span>';
-  } else {
-    const was = mode === 'reason';
-    const part = (w, a, t, pa, pt) => `${w} ${frac(a, t)}${was ? `, was ${frac(pa, pt)}` : ''}`;
-    const sub = part(svc, s.svcAttended, s.svcTotal, s.prevSvcAttended, s.prevSvcTotal) + (lg ? ' · ' + part(lgW, s.grpAttended, s.grpTotal, s.prevGrpAttended, s.prevGrpTotal) : '');
-    cls = 'srow two' + wrap;
-    inner = `<span class="s-nm"><span class="s-t">${nm}</span><span class="s-sub">${esc(sub)}</span></span><span></span>`;
-  }
+  const nm = `${_contactDot(s.contact)}${esc(name)}${_isBirthdayInWeek(s.dateOfBirth, new Date()) ? `<span aria-label="Birthday this week" role="img">${icS('cake')}</span>` : ''}${gr}${dncChip(s)}`;
+  const wrap = s.dnc || name.length + (gr ? 6 : 0) > 22 ? ' wrap' : '';
   const ic = (s.mobile || s.parentPhone) ? `<button type="button" class="srow-ic" aria-label="Call/text ${esc(name)}" onclick="event.stopPropagation();callSheet('${id}')">Call/text</button>` : '';
-  return `<div class="srow-w${cv}"><button type="button" class="${cls}" data-sid="${id}"${o.sel ? ' aria-current="true"' : ''} aria-label="${esc(label)}" onclick="_stuOpen('${id}')">${inner}</button>${ic}</div>`;
+  return `<div class="srow-w"><button type="button" class="srow two${wrap}" data-sid="${id}"${o.sel ? ' aria-current="true"' : ''} aria-label="${esc(label)}" onclick="_stuOpen('${id}')"><span class="s-nm"><span class="s-t">${nm}</span><span class="s-sub">${sub}</span></span><span></span></button>${ic}</div>`;
 }
 // One .stu-card. The All list ('line') starts with the sort strip (LT-B3); Gr hides when one grade is picked, LG
-// when lifegroups are off (RW-Q3); last-term columns from a 700 px card (.all).
+// when lifegroups are off (RW-Q3).
 function studentListHtml(list, mode, opts) {
   const o = Object.assign({}, opts || {});
   const gs = _gsGrades();
@@ -7529,10 +7507,9 @@ function studentListHtml(list, mode, opts) {
   const lg = !o.hideLg && _lifegroupsOn();
   let h = '<div class="stu-card">';
   if (mode === 'line') {
-    o.all = true;
     const key = _sS.sort.key || 'name', dir = _sS.sort.dir;
     const b = (k, label) => `<button type="button" aria-sort="${key === k ? (dir === 1 ? 'ascending' : 'descending') : 'none'}" onclick="sortStud('${k}')">${label}</button>`;
-    h += `<div class="stu-hdr all">${b('name', 'Name')}${o.hideGr ? '<span></span>' : b('gr', 'Gr')}${b('youth', esc(L('service')))}${lg ? b('lifegroup', esc(_lgAbbr())) : '<span></span>'}<span class="s-prev">Last ${esc(L('service'))}</span><span class="s-prev">${lg ? 'Last ' + esc(_lgAbbr()) : ''}</span><span></span></div>`;
+    h += `<div class="stu-hdr" role="group" aria-label="Sort">${b('name', 'Name')}${o.hideGr ? '' : b('gr', 'Gr')}${b('youth', esc(L('service')))}${lg ? b('lifegroup', esc(_lgAbbr())) : ''}</div>`;
   }
   if (o.selId == null && S.page === 'students') o.selId = _sS.sel; // L4 T10: the pane's student stays marked
   return h + list.map(s => studentRow(s, mode, Object.assign({}, o, { sel: o.selId != null && o.selId === s.id }))).join('') + '</div>';
@@ -7689,7 +7666,7 @@ function _stuResultsHtml() {
   if (v === 'mine') {
     if (!_stuLeaderId()) return '<div class="empty"><div class="empty-title">Pick a leader to see their students.</div></div>';
     const list = _stuFilter(_sS.mine).slice().sort((a, b) => `${a.firstName} ${a.lastName}`.localeCompare(`${b.firstName} ${b.lastName}`));
-    return list.length ? studentListHtml(list, 'two') : (_sS.mine.length ? _stuEmptyHtml(_sS.mine) : '<div class="empty"><div class="empty-title">No students connected yet.</div></div>');
+    return list.length ? studentListHtml(list, 'reason') : (_sS.mine.length ? _stuEmptyHtml(_sS.mine) : '<div class="empty"><div class="empty-title">No students connected yet.</div></div>');
   }
   const pool = _stuSearchable();
   if (v === 'health') {
