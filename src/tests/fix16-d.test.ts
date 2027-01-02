@@ -104,3 +104,38 @@ describe('GAP-3: any pending link row asks the console to hurry', () => {
     expect((await svc([]).hint(S('off'))).hurry).toBe(false);
   });
 });
+
+describe('a waiting retry is filtered in the query: a claim does not re-read it (2 Jan 2027, 12 h check-in retries)', () => {
+  const NOW = new Date('2026-10-16T08:00:00Z');
+  const at = (ms: number) => new Date(NOW.getTime() + ms).toISOString();
+  const setup = async (retryAt: string | null) => {
+    const link = new InMemoryLinkRepository();
+    await link.insertAction({ id: 'a1', type: 'checkIn', payload: {}, note: null, dedupeKey: 'k', serviceDate: '2026-10-16', createdBy: 'u1' } as never);
+    (link as never as { outbox: Map<string, { row: { retryAt: string | null } }> }).outbox.get('a1')!.row.retryAt = retryAt;
+    const read: number[] = [];
+    const svc = makeIntakeService({
+      link: { listActions: async (f: { statuses?: string[] }) => { const rows = await link.listActions(f as never); if (f.statuses) read.push(rows.length); return rows; } } as never,
+      intake: { purge: async () => undefined, viewedAt: async () => null, dates: async () => [] } as never,
+      settings: {} as never, status: async () => ({}) as never, now: () => NOW });
+    const hurry = async (intakeAdmin: string) => (await svc.hint({ ministryConfig: { modules: { intakeAdmin } } } as never)).hurry;
+    return { link, read, hurry };
+  };
+  it('not due yet: not returned, no hurry, intake on or off', async () => {
+    const h = await setup(at(1));
+    expect(await h.hurry('on')).toBe(false);
+    expect(await h.hurry('off')).toBe(false);
+    expect(h.read).toEqual([0, 0]);
+  });
+  it('due at this moment, due earlier, or no retry time: returned, and hurries', async () => {
+    for (const retryAt of [at(0), at(-60_000), null]) {
+      const h = await setup(retryAt);
+      expect(await h.hurry('on')).toBe(true);
+      expect(await h.hurry('off')).toBe(true);
+      expect(h.read).toEqual([1, 1]);
+    }
+  });
+  it('without dueBy every pending row is still listed', async () => {
+    const h = await setup(at(900_000));
+    expect(await h.link.listActions({ statuses: ['pending'] })).toHaveLength(1);
+  });
+});

@@ -15,6 +15,8 @@ export interface LinkActionFilter {
   ids?: string[]; createdBy?: string; serviceDateFrom?: string; serviceDateTo?: string;   // service dates inclusive
   types?: ActionType[]; statuses?: Status[]; personId?: string;
   serviceTimeId?: string; groupId?: string;                                              // matched on the payload
+  /** Leaves out rows whose retryAt is later than this; no retryAt counts as due. */
+  dueBy?: string;
   /** S-1: at most this many rows (newest first). */
   limit?: number;
 }

@@ -84,7 +84,8 @@ export class InMemoryLinkRepository implements ILinkRepository {
         (!f.serviceDateFrom || r.serviceDate >= f.serviceDateFrom) && (!f.serviceDateTo || r.serviceDate <= f.serviceDateTo) &&
         (!f.types || f.types.includes(r.type)) && (!f.statuses || f.statuses.includes(r.status)) &&
         (!f.personId || r.personId === f.personId) && (!f.serviceTimeId || p(r, 'serviceTimeId') === f.serviceTimeId) &&
-        (!f.groupId || p(r, 'groupId') === f.groupId))
+        (!f.groupId || p(r, 'groupId') === f.groupId) &&
+        (!f.dueBy || r.retryAt === null || Date.parse(r.retryAt) <= Date.parse(f.dueBy)))
       .sort((a, b) => cmpDesc(a, b))
       .slice(0, f.limit)
       .map(({ row }) => ({ ...clone(row), note: null, hasNote: row.note !== null }));

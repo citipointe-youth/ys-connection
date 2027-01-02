@@ -378,7 +378,7 @@ The console maps each reply by `err.category` + `err.sent`, **never by HTTP stat
 | 4 | `busy`, `act-busy`, `sent-log` | `retry`, `console-busy` |
 | 5 | `sent-log-blocked` | `retry`, `console-busy`, 300 s (X4; the row runs again, reading first, once the open key is settled) |
 | 6 | `sent-log-stuck` | `already` |
-| 7 | `elvanto-shape`, `elvanto-timeout`, `elvanto-unavailable`, `elvanto-login`, `browser-launch` with `sent: false` | `retry`, `console-cannot-read`; after 1 h from `createdAt` → `refused`, `console-cannot-read` |
+| 7 | `elvanto-shape`, `elvanto-timeout`, `elvanto-unavailable`, `elvanto-login`, `browser-launch` with `sent: false` | `retry`, `console-cannot-read`; after 1 h from `createdAt` → `refused`, `console-cannot-read`. `checkIn`, `checkOut` and `firstTimerCheckIn` (since 2 Jan 2027) wait 12 h instead: 60 s retries in the first hour, then 900 s; everything else, `doorSearch` included, stays at 1 h |
 | 8 | `bad-input` with a known `reason` | `refused`, that reason |
 | 9 | `bad-input` with no `reason` | `refused`, `unknown` |
 | 10 | 423 | `refused`, `locked` |
@@ -632,7 +632,8 @@ it drains the queue; rows past the cut-off are already `too-old` (the sweep runs
 
 ### 8.2 Elvanto changed (UI or page shape)
 
-11.1 parsers refuse unknown shapes. Before the send → `retry` for up to 1 h, then `refused`, `console-cannot-read`,
+11.1 parsers refuse unknown shapes. Before the send → `retry` for up to 1 h (`checkIn`, `checkOut`, `firstTimerCheckIn`: 12 h, 60 s retries in the first hour, then
+900 s; `doorSearch` stays at 1 h), then `refused`, `console-cannot-read`,
 plus a PII-free console toast. After the send → `unclear` (the sent-log blocks the key). A push that fails to read
 sends nothing; mirrors keep their last snapshot (`takenAt` shows its age).
 

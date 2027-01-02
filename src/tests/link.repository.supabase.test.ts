@@ -134,6 +134,7 @@ describe('SupabaseLinkRepository SQL text', () => {
     expect(src).toContain("const noteAad = (id: string) => 'link_outbox.note:' + id;");
   });
   it('listActions: newest first', () => expect(flat(method('listActions'))).toContain('order by created_at desc, id desc'));
+  it('listActions: dueBy leaves a waiting retry in the database', () => expect(flat(method('listActions'))).toContain('and (retry_at is null or retry_at <= ${f.dueBy})'));
   it('addLog: on conflict (id) do nothing', () => expect(flat(method('addLog'))).toContain('on conflict (id) do nothing'));
   it('writes jsonb only via sql.json()', () => {
     expect(src).toContain('sql.json(');

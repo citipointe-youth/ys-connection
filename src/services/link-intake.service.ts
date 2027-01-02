@@ -442,14 +442,16 @@ export function makeIntakeService(d: IntakeServiceDeps) {
         && (await d.link.listActions({ types: ['consentLookup'], limit: 1 })).some((r) => t.getTime() - Date.parse(r.createdAt) < HURRY_LOOKUP_MS);
       // A bus-only hub (Public consent form on, Intakes off) still gets the consent follow-up below; with no hub either, nothing more to work out.
       const hub = consentsHubOn(settings.ministryConfig.modules);
-      if (mode === 'off' && !hub) return { mode, hurry: soon(await d.link.listActions({ statuses: ['pending'] })), refresh: [] };
+      // A stuck door check-in waits up to 12 h with a retryAt: the query leaves those out, so a claim does not re-read them.
+      const due = () => d.link.listActions({ statuses: ['pending'], dueBy: t.toISOString() });
+      if (mode === 'off' && !hub) return { mode, hurry: soon(await due()), refresh: [] };
       // Live settings always carry structure (parseMinistryConfig); this fallback is for test fixtures that pass a partial
       // { ministryConfig: { modules } }. The default zone is a harmless default (SPEC §0.2).
       const tz = settings.ministryConfig.structure?.timeZone ?? MINISTRY_CONFIG_DEFAULTS.structure.timeZone;
       const today = brisbaneToday(t, tz);
       await purgeIfDue(t, tz);
       // In turn, not Promise.all: the claim comes when the last connection has just idled out, and two reads at once open two new ones.
-      const pending = await d.link.listActions({ statuses: ['pending'] }), viewed = await d.intake.viewedAt(), dates = await d.intake.dates();
+      const pending = await due(), viewed = await d.intake.viewedAt(), dates = await d.intake.dates();
       const hurry = soon(pending) || (!!viewed && t.getTime() - Date.parse(viewed) < HURRY_VIEW_MS) || await lookedUp();
       // A past week whose last push was empty may have been emptied by a filter Elvanto remembered: ask for it again, one a claim, each once a day (goes
       // out with the next claim). A finished week has rowCount > 0, its done rows purged or not.
