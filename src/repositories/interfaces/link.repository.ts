@@ -60,6 +60,8 @@ export interface ILinkRepository {
   /** C9: read-only twin of takeNote: the kept note of a refused flow action (the Needs admin list). null = none, or undecryptable (logged by id). */
   readNote(id: string): Promise<string | null>;
   listConsoles(): Promise<ConsoleRow[]>;
+  /** The newest console lastSeenAt alone, or null with no console: GET /health shows it. */
+  lastSeen(): Promise<string | null>;
   /** S5: store one progress entry on that console (stamped now); entries over 10 min old are dropped. Unknown console: no-op. */
   setProgress(consoleId: string, key: string, p: Omit<LinkProgress, 'at'>): Promise<void>;
   /** T12: meta.steps (flows only) is stored with the mirror state; absent = null (an older console). */

@@ -161,6 +161,11 @@ export function describeLinkRepo(name: string, make: MakeLinkRepo) {
         await repo.claim({ ...args, console: { ...args.console, linkRev: 2 } }); // T1: the console's rev rides the heartbeat
         expect((await repo.listConsoles()).find((x) => x.consoleId === args.console.consoleId)!.linkRev).toBe(2);
       });
+      it('lastSeen is the newest lastSeenAt of every console', async () => {
+        await repo.claim(claimArgs({ max: 0 }));
+        await repo.claim(claimArgs({ max: 0 }));
+        expect(await repo.lastSeen()).toBe((await repo.listConsoles()).map((c) => c.lastSeenAt).sort().at(-1));
+      });
       describe('rev 32 health', () => {
         const H = { lastFriday: { at: '2026-12-04T11:10:00.000Z', outcome: 'issues' as const, code: null }, digest: null,
           mail: { ok: false, at: '2026-12-07T21:15:00.000Z', code: 'auth' as const, since: '2026-12-06T21:15:00.000Z' }, update: null };

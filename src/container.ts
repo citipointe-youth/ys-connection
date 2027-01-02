@@ -135,6 +135,7 @@ import type { INightSummaryRepository } from './repositories/interfaces/night-su
 import { makeErrorLogService, type ErrorLogService } from './services/error-log.service';
 import { RateLimiter } from './utils/rate-limiter';
 import { cachedProbe } from './utils/cached-probe';
+import { withTimeout } from './utils/timeout';
 import { LATEST_MIGRATION } from './core/schema-version';
 import { routingFromEnv } from './services/routing/google-routing-provider';
 import { brisbaneMonth } from './services/routing/routing-guard';
@@ -457,8 +458,9 @@ export async function buildContainer(): Promise<Container> {
   };
   const setup = makeSetupService({ users, auth, settings, env: process.env, probeDb, schemaVersion: async () => (await schemaVersion()).v, flows: () => link.flows() }); // Y2a: New People flow row
   const health = cachedProbe(async (): Promise<Record<string, unknown>> => {
-    const [db, sv] = await Promise.all([probeDb(), schemaVersion()]);
-    return { db: db ? 'ok' : 'down', schema: { current: sv.v, expected: LATEST_MIGRATION, ...(sv.why ? { why: sv.why } : {}) } };
+    // consoleSeenAt: the church PC's newest check-in, for the home dashboard's church PC emails; null = no console, left out = could not say
+    const [db, sv, seen] = await Promise.all([probeDb(), schemaVersion(), withTimeout(link.lastSeen(), 3_000).catch(() => undefined)]);
+    return { db: db ? 'ok' : 'down', schema: { current: sv.v, expected: LATEST_MIGRATION, ...(sv.why ? { why: sv.why } : {}) }, ...(seen !== undefined ? { consoleSeenAt: seen } : {}) };
   }, 30_000, Date.now, (h) => (h['db'] === 'ok' && (h['schema'] as { current: string | null }).current !== null ? 30_000 : 5_000)); // W0-2-04
 
   const services: Services = {

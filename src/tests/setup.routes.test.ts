@@ -89,6 +89,18 @@ describe('setup routes (memory mode, empty user repo)', () => {
     expect(typeof body.ts).toBe('string');
   });
 
+  it('GET /health shows the newest console check-in, a time only; a failed look leaves it out and /health stays ok', async () => {
+    const { buildContainer } = await import('../container');
+    const at = async (stub: () => Promise<string | null>) => {
+      const c = await buildContainer(); c.repos.link.lastSeen = stub;
+      return c.services.health();
+    };
+    expect(await at(async () => '2027-01-02T03:04:05.000Z')).toEqual({ db: 'ok', schema: { current: LATEST_MIGRATION, expected: LATEST_MIGRATION }, consoleSeenAt: '2027-01-02T03:04:05.000Z' });
+    expect((await at(async () => null))['consoleSeenAt']).toBeNull();
+    const bad = await at(async () => { throw new Error('sample database error'); });
+    expect(bad['db']).toBe('ok'); expect(bad).not.toHaveProperty('consoleSeenAt');
+  });
+
   it('HC-B6: db down -> 503 and status down', async () => {
     const app = createApp(buildRoutes(services), services.auth, async () => ({ db: 'down', schema: { current: null, expected: LATEST_MIGRATION, why: 'timeout' } }));
     const s2 = app.listen(0);

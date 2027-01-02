@@ -56,6 +56,13 @@ describe('SupabaseLinkRepository SQL text', () => {
     expect(busy[2]).toContain('insert into link_console');
     expect(busy.filter((q) => /update link_outbox/.test(q)).length).toBeGreaterThanOrEqual(5); // three too-old sweeps, lease-lost, the renewal
   });
+  it('lastSeen asks for one time, never the console rows, and is null with no console', async () => {
+    const sent: string[] = [];
+    const run = (at: Date | null) => new SupabaseLinkRepository(((s: TemplateStringsArray) => { sent.push(s.join('?')); return Promise.resolve([{ at }]); }) as never).lastSeen();
+    expect(await run(new Date('2027-01-02T03:04:05Z'))).toBe('2027-01-02T03:04:05.000Z');
+    expect(await run(null)).toBeNull();
+    expect(new Set(sent)).toEqual(new Set(['select max(last_seen_at) as at from link_console']));
+  });
   it('rev 32: claim inserts health (sql.json), keeps the stored one when the claim has none, and toConsole reads it', () => {
     const c = flat(method('claim'));
     expect(c).toContain('poll_seconds, capabilities, link_rev, health)');

@@ -232,6 +232,9 @@ export class InMemoryLinkRepository implements ILinkRepository {
   async listConsoles(): Promise<ConsoleRow[]> {
     return clone([...this.consoles.values()].map((c) => ({ ...c, progress: this.progress.get(c.consoleId) ?? {} })));
   }
+  async lastSeen(): Promise<string | null> {
+    return [...this.consoles.values()].map((c) => c.lastSeenAt).sort().at(-1) ?? null;
+  }
   async setProgress(consoleId: string, key: string, p: Omit<LinkProgress, 'at'>): Promise<void> {
     if (!this.consoles.has(consoleId)) return;
     const now = this.nowMs(), keep = Object.entries(this.progress.get(consoleId) ?? {}).filter(([, v]) => now - Date.parse(v.at) < 10 * 60_000);

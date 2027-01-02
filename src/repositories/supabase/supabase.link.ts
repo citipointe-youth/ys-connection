@@ -400,6 +400,9 @@ export class SupabaseLinkRepository implements ILinkRepository {
   async listConsoles(): Promise<ConsoleRow[]> {
     return (await this.sql`select * from link_console order by last_seen_at desc`).map(toConsole);
   }
+  async lastSeen(): Promise<string | null> {
+    return iso((await this.sql`select max(last_seen_at) as at from link_console`)[0]?.at);
+  }
 
   /** S5 (migration 0030): merge one key into the console row's progress, dropping entries over 10 min old. */
   async setProgress(consoleId: string, key: string, p: Omit<LinkProgress, 'at'>): Promise<void> {
