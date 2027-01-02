@@ -97,7 +97,7 @@ describe('the hub button', () => {
     const flows = ['a', 'b', 'c'].map((k) => ({ rowId: k, flowId: 'fl', stepId: 's0', personId: 'p-' + k, name: `Sample<${k}>`, consentStep: true }));
     const x: any = { I: { hub: { nr: o.nr === null ? null : { ids: o.ids ?? ['a', 'b'], left: o.left ?? ['c'] } } }, flows, o, modal: [], pushed: [], toasts: [], iam: 0, drawn: 0 };
     (globalThis as any).__n = x;
-    const F = loadFns(['_hubNrRows', '_hubNrBtn', '_hubNrOpen', '_hubNrGo', '_lkFlowFree'], `const X = globalThis.__n, _ikFormName = (s) => s, IK_UNDO = "Can't be undone from the app.";
+    const F = loadFns(['_hubNrRows', '_hubNrWeek', '_hubNrBtn', '_hubNrOpen', '_hubNrGo', '_lkFlowFree'], `const X = globalThis.__n, _hubWk = () => 'all', _ikFormName = (s) => s, IK_UNDO = "Can't be undone from the app.";
       const _ik = () => X.I, _ikDraw = () => { X.drawn++; }, esc = (s) => String(s).replace(/</g, '&lt;'), modal = (h) => X.modal.push(h), closeModal = () => {}, toast = (m) => X.toasts.push(m), LINK = {};
       const _lkFlowRow = (id) => X.flows.find((r) => r.rowId === id) || null, _lkFlowAct = (r) => (X.o.act || {})[r.rowId] || null, _lkCapOff = () => !!X.o.capOff;
       const getMyLeaderId = () => (X.o.lid === undefined ? 'L1' : X.o.lid), _lkIamPick = () => { X.iam++; }, _lkPush = (it, last) => X.pushed.push([it, last]); let _n = 0; const _lkUuid = () => 'id' + (++_n);`,

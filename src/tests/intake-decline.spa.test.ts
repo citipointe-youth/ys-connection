@@ -6,7 +6,7 @@ const HTML = loadIndexHtml();
 const STAGES = HTML.match(/^const HUB_STAGES = .*$/m)![0] + '\n' + HTML.match(/^const HUB_INACT = [\s\S]*?^};$/m)![0]; // rev 28: _hubDeclBtn reads the choice buttons' constants
 const NAMES = ['esc', '_hubFold', '_hubAddDays', '_hubFriday', '_hubStage', '_hubStray', '_hubTexted', '_hubTextNext', '_hubReasons', '_hubNext', '_hubFamilies', '_hubModel', '_hubSearch',
   '_ikAct', '_ikOpenAct', '_ikChip', '_ikReasons', '_ikAnd', '_ikFormName', 'tidyName', '_ikClSplit', '_ikFixText',
-  '_hubRows', '_hubM', '_hubNrBtn', '_hubNrRows', '_hubSnapApply', '_hubChip', '_hubFamRow', '_hubWhy', '_hubSvcLine', '_hubChoiceBtns', '_hubChoicePending', '_hubChoicesFor', '_hubChoiceOn', '_icJs', '_ikClNeeds', '_ikBlkNow', '_ikBlkPid', '_ikClBlocksHtml', '_ikClAllLinked', '_hubDeclBtn', '_hubDeclAsk', '_hubDeclForm', '_hubPersonRows', '_hubDeclAll', '_hubUndoAll', '_hubDeclHtml', '_hubDeclToggle', '_hubMarkRow', '_hubSaveTag', '_hubBodyHtml', '_hubLoneParents', '_hubBulkAt', '_hubBulkN', '_hubBulkHtml',
+  '_hubRows', '_hubM', '_hubNrBtn', '_hubNrRows', '_hubNrWeek', '_hubSnapApply', '_hubChip', '_hubFamRow', '_hubWhy', '_hubSvcLine', '_hubChoiceBtns', '_hubChoicePending', '_hubChoicesFor', '_hubChoiceOn', '_icJs', '_ikClNeeds', '_ikBlkNow', '_ikBlkPid', '_ikClBlocksHtml', '_ikClAllLinked', '_hubDeclBtn', '_hubDeclAsk', '_hubDeclForm', '_hubPersonRows', '_hubDeclAll', '_hubUndoAll', '_hubDeclHtml', '_hubDeclToggle', '_hubMarkRow', '_hubSaveTag', '_hubBodyHtml', '_hubLoneParents', '_hubBulkAt', '_hubBulkN', '_hubBulkHtml',
   '_hubBulkBtn', '_hubAsked', '_hubList', '_hubAskOne', '_hubLanded', '_hubTextAll', '_hubWk', '_hubInWeek', '_lkWeekStart', '_lkAddDays', '_hubSendHtml', '_hubRefresh', '_ikQSlot', '_ikQRow', '_ikClDecl', '_ikClDeclBtn'];
 const P = (n: number) => `9e000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const row = (o: any = {}) => ({ key: P(1), status: 'ready', title: 'Ava Sample', reason: '', outcome: '', hasText: false, personId: P(1), family: null, actions: [], declined: false, ...o });
@@ -34,7 +34,8 @@ describe('Decline / Undo', () => {
     const { F } = env({});
     const M = F._hubModel({ lists: { 'intake|2026-10-16': { date: '2026-10-16', rows: [row({ key: P(1), status: 'ready' }), row({ key: P(2), personId: P(2), title: 'Bo Sample', status: 'needs-you', reason: 'Check the match' }),
       row({ key: P(3), personId: P(3), title: 'Cy Sample', status: 'done' })] } }, flows: [], mis: [] }, 0, CUT, {}, {});
-    const html = M.fams.map((f: any, i: number) => F._hubFamRow(f, i)).join('');
+    expect(M.fams.map((f: any, i: number) => F._hubFamRow(f, i)).join('')).not.toContain('Decline<'); // 2 Jan 2027: on the family page, not the hub card
+    const html = M.fams.map((f: any) => F._hubDeclBtn(f.kids[0])).join('');
     expect(html.match(/>Decline</g)!.length).toBe(2);
     expect(html).toContain(`_hubDeclAsk(&quot;intake&quot;,&quot;2026-10-16&quot;,&quot;${P(1)}&quot;,`); // 3d: asks first when a single-name form matches
   });

@@ -35,7 +35,7 @@ const card = (F: any, cons: any, intake: any = null) => {
   const lists: any = { ['consent|' + DATE]: { date: DATE, rows: cons ? [cons] : [] } };
   if (intake) lists['intake|' + DATE] = { date: DATE, rows: [intake] };
   const M = F._hubModel({ lists, flows: [], mis: [] }, 0, CUT, {}, {});
-  return F._hubFamRow(M.fams[0], 0);
+  return F._hubFamRow(M.fams[0], 0) + F._hubDeclBtn(M.fams[0].kids[0]); // the card's choices, then the family page's Decline
 };
 const buttons = (html: string) => [...html.matchAll(/<button[^>]*>([^<]*)<\/button>/g)].map((m) => m[1]);
 

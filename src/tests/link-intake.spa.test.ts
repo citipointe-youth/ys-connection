@@ -29,7 +29,7 @@ const FNS = ['esc', 'progBar', '_hubAddDays', '_hubFriAfter', '_hubLate', '_lkRc
   // consent hub landing (2026-10-23)
   '_ikMisRow', '_ikClashRow', '_ikClashAns', '_ikClearOpen', '_hubPage', '_hubTopHtml', '_hubBodyHtml', '_hubLoneParents', '_hubSaveTag', '_hubWk', '_hubInWeek', '_lkWeekStart', '_lkAddDays', '_hubM', '_hubRows', '_hubNewest', '_hubCheckedAt', '_hubAsked', '_hubList', '_hubAskOne', '_hubLanded', '_hubAge', '_hubAskText', '_hubLoad', '_hubSnapApply', '_hubFamRow', '_hubWhy', '_hubChip', '_hubRefresh', '_hubQ', '_hubToggle',
   '_hubFold', '_hubAddDays', '_hubFriday', '_hubStage', '_hubStray', '_hubTexted', '_hubReasons', '_hubNext', '_hubTextNext', '_hubChoicePending', '_hubFamilies', '_hubModel', '_hubSearch',
-  'fmtPhone', '_ikHoldRows', '_ikHoldLinks', '_hubNextHtml', '_hubMoreHtml', '_hubKidMore', '_hubUnlinkIdx', '_hubStripHtml'];
+  'fmtPhone', '_ikHoldRows', '_ikHoldLinks', '_hubNextHtml', '_hubMoreHtml', '_hubKidMore', '_hubUnlinkIdx', '_hubStripHtml', '_hubStripInner', '_hubDeclBtn', '_hubChoicePending', '_hubAutoRefresh', '_hubAge'];
 const HTML = loadIndexHtml();
 const BODY = SITE_TIME_SRC + '\n' + FNS.map((n) => extractFn(HTML, n)).join('\n');
 const CONSTS = [/^const IK_FIX = \[[^\]]*\];/m, /^const IK_HOLD = \{[\s\S]*?\n\};/m, /^const IK_VERDICT_HOLDS = \[[^\]]*\];/m,
@@ -253,7 +253,7 @@ describe('Parent text commentary (I8)', () => {
     const only = DET({ detail: DETAIL({ steps: [step({ state: 'done' }), TEXT] }) });
     const t2 = strip(e.fns._ikFamilyHtml(only, LIST(), ST(), e.fns._ikSeed(only.detail)));
     expect(t2).not.toContain('Only the parent text is left.');
-    expect(t2).toContain('In Flow steps');
+    expect(t2).not.toContain('In Flow steps'); // 2 Jan 2027: Text parent is on this page
   });
 });
 
@@ -512,7 +512,8 @@ describe('Form Approve & Consent review (spec 2026-10-14)', () => {
     const d = DETAIL({ steps: [step({ key: 'a', state: 'done', text: 'Approve the student form' }), step({ key: 'b', role: 'parent', text: 'Approve the parent form', locked: true }), TEXT] });
     const h = raw(d), t = strip(h);
     expect(t).toContain('What saving does');
-    expect(t).toContain('Jo Nguyen (parent) Approve the parent form Do in Elvanto Text Jo Nguyen (…111) In Flow steps'); // I8 row 7
+    expect(t).toContain('Jo Nguyen (parent) Approve the parent form Do in Elvanto Text Jo Nguyen (…111)'); // I8 row 7
+    expect(t).not.toContain('In Flow steps');
     expect(h).toMatch(/<details class="lk-done"><summary>Already done \(1\)/);
     expect(t).toContain('Approved the student form');
     expect(t).not.toMatch(/own confirm|not connected|waits/);

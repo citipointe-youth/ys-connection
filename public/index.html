@@ -979,7 +979,7 @@ button.st{cursor:pointer;min-height:36px;font-weight:600}
 .lk-kv span{color:var(--ink-2);flex:none}.lk-kv b{font-weight:600;text-align:right;min-width:0}
 .lk-here{font-size:14px;padding:5px 0;border-bottom:1px solid var(--line)}.lk-here summary{cursor:pointer;color:var(--ink-2);min-height:32px;display:list-item}
 .lk-cand{align-items:center}.lk-cand span{flex:1 1 auto;min-width:0}.lk-cand .btn{flex:none}
-.lk-mt{margin-top:10px}
+.lk-mt{margin-top:10px}.card>.btn.lk-mt:first-child{margin-top:0}
 .lk-ch{display:flex;flex-wrap:wrap;gap:8px}
 /* 3 Dec follow-up (Tom: tiles too big): the hub card's choice / Decline row, four buttons on at most two lines at 390 px; >= 32 px tall, the .btn focus ring */
 .hub-acts{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
@@ -17026,7 +17026,7 @@ function _ikHoldLinks(h, d) {
 function _ikNext(det, d) {
   const who = d && 'outcome' in d ? 'student' : 'family', status = (det.row && det.row.status) || (d && d.status), hs = (d && d.holds) || [];
   if (status === 'done') return 'Everything for this ' + who + ' is in Elvanto.';
-  if (status === 'ready') return _ikTodo(d).length ? 'Ready to save. Check the list below, then press Save to Elvanto.' : 'Nothing left to save here.'; // I8
+  if (status === 'ready') return _ikTodo(d).length ? 'Ready to save. Check the list below, then press ' + (!('outcome' in d) ? 'Save to Elvanto' : _hubStray(d) ? 'Approve to ' + d.title : 'Mark consent') + '.' : 'Nothing left to save here.'; // I8
   if (hs.length && hs.every((h) => h.text === 'Waiting for parent form')) return '';
   // I9b: holds the phone can answer (a verdict, a parent-form pick, Keep as is); any other hold is fixed in Elvanto.
   const app = IK_VERDICT_HOLDS.concat(['Check the match', 'Siblings share one parent form', 'Waiting for parent form', 'Fix the flagged items', 'Picked profile no longer matches']);
@@ -17086,7 +17086,7 @@ function _ikStepsHtml(d) {
   }).join('');
   const todo = steps.filter((s) => s.state !== 'done'), done = steps.filter((s) => s.state === 'done');
   return grp(todo, (s) => `<div class="ik-step${s.state === 'wait' ? ' lk-d' : ''}"><span class="ik-dot"></span><span>${esc(_ikStepText(s))}</span>`
-      + (_ikIsText(s) ? '<span class="lk-nl">In Flow steps</span>' : s.locked ? '<span class="lk-nl">Do in Elvanto</span>' : '') + '</div>')
+      + (s.locked && !_ikIsText(s) ? '<span class="lk-nl">Do in Elvanto</span>' : '') + '</div>')
     + (done.length ? `<details class="lk-done"><summary>Already done (${done.length}) ${icS('chevd')}</summary>${grp(done, (s) => `<div class="ik-step ok">${icS('tick')}<span>${esc(_ikPast(s.text))}</span></div>`)}</details>` : '');
 }
 // The per-step result of a Save (§7.3 "after"): from the outbox row's steps[] and stop.
@@ -17554,6 +17554,12 @@ async function renderLinkIntake() {
   if (!I.hubAsk) I.hubMsg = '';
   setApp(shell(`<div class="ph ik-ph"><h1>${esc(_hubTitle())}</h1></div><div id="ik-page" onfocusout="_ikFocusOut()">${_ikPageHtml()}</div>`));
   await (I.key ? _ikLoad(!!I.dates) : _hubLoad(!!I.hub));
+  _hubAutoRefresh();
+}
+// The hub opened on a list over 2 hours old: one Refresh by itself, only with the console online and none already running.
+function _hubAutoRefresh() {
+  const I = _ik(), c = (_ikSt() || {}).console, age = !I.key && S.page === 'link-intake' && _hubAge(I);
+  if (age && age.stale && !I.hubAsk && c && c.online) _hubRefresh();
 }
 function _ikDraw() {
   try {
@@ -17590,17 +17596,21 @@ function _ikConsentHelp() {
 function _ikFamilyPage() {
   const I = _ik(), st = _ikSt(), det = I.det && I.det.row && I.det.row.key === I.key ? I.det : null;
   const back = _hubStripHtml();
-  if (String(I.key).indexOf('flow:') === 0) return back + _hubFlowCard();
+  // A line that says to Refresh gets the Refresh control here too.
+  const run = () => !!I.hubAsk && I.hubAskWk === _hubWk();
+  const ask = (h) => (I.hubAsk || /(Tap|Press|then) Refresh\b/.test(h)) ? `<div class="ik-stl"><button type="button" class="ik-lnk"${run() ? ' disabled' : ''} onclick="_hubRefresh()">${run() ? _hubAskText(I) : 'Refresh'}</button>${!run() && I.hubMsg ? `<span class="lk-st wait" role="status"> · ${esc(I.hubMsg)}</span>` : ''}</div>` + h : h;
+  if (String(I.key).indexOf('flow:') === 0) return ask(back + _hubFlowCard());
   if (!det) return back + (I.detErr ? `<div class="lk-alert warn">${icS('info')}<div>${esc(I.detErr)}</div></div>` : progBar('Loading'));
   const L = I.list && I.list.date === I.date ? I.list : null, c = _hubKidNow();
   // A finished row says nothing more: a child still on step 0 (or waiting for a consent row) gets the step-0 card instead.
-  if (c && !det.detail && !det.unreadable && det.row.status === 'done' && (c.flow || ['consent', 'decided'].includes(c.stage))) return back + _ikBanner(st, L, I.tab) + _hubFlowCard() + _ikResultHtml(_ikAct(det.actions), null, st);
-  return back + _ikBanner(st, L, I.tab) + (I.tab === 'consent' ? _ikConsentHtml(det, L, st) : _ikFamilyHtml(det, L, st, _ikAns()));
+  if (c && !det.detail && !det.unreadable && det.row.status === 'done' && (c.flow || ['consent', 'decided'].includes(c.stage))) return ask(back + _ikBanner(st, L, I.tab) + _hubFlowCard() + _ikResultHtml(_ikAct(det.actions), null, st));
+  // One card names the family: _ikHead carries the strip's content.
+  return ask(_ikBanner(st, L, I.tab) + (I.tab === 'consent' ? _ikConsentHtml(det, L, st) : _ikFamilyHtml(det, L, st, _ikAns())));
 }
 // The family header (§7.2): the name, one status line, then every hold as a sentence.
 function _ikHead(det, st, d) {
   const row = det.row || {}, nx = d ? _ikNext(det, d) : '';
-  return `<div class="card"><div class="lk-svc-t">${esc(row.title)}</div>` + (nx ? `<div class="lk-d">${esc(nx)}</div>` : '')
+  return `<div class="card">` + (_hubStripInner() || `<div class="lk-svc-t">${esc(row.title)}</div>`) + (nx ? `<div class="lk-d">${esc(nx)}</div>` : '')
     + (d ? _ikHoldRows(d) : []).map((r) => {
       const sm = r.h.text === 'Parent mobile needs fixing' ? _ikAlone(d).findIndex((s) => s.action === 'setField' && s.field === 'mobile') : -1; // C6: Set mobile sits under its own hold too
       return `<div class="lk-st ${r.text.includes('No parent form yet') ? 'wait' : 'bad'}">${esc(r.text)}</div>` + _ikHoldLinks(r.h, d)
@@ -17752,7 +17762,7 @@ function _ikSaveHtml(det, list, st, label, foot) {
 // The family review (§7.2): status + holds, same person, the forms side by side, match, Save, results, what saving does, Text card.
 function _ikFamilyHtml(det, list, st, a) {
   const d = det.detail, acts = det.actions || [];
-  if (det.unreadable) return _ikHead(det, st, null) + '<div class="lk-alert warn">' + icS('info') + '<div>Unreadable: refresh</div></div>';
+  if (det.unreadable) return _ikHead(det, st, null) + '<div class="lk-alert warn">' + icS('info') + '<div>Unreadable: refresh</div></div>' + _hubMoreHtml(det, list, st, []);
   if (!d) return _ikHead(det, st, null) + '<div class="lk-hint">Done. Nothing more to save.</div>' + _ikResultHtml(_ikAct(acts), null, st);
   const ans = _ikOpenOf(acts, ['intakeAnswer']);
   const save = acts.find((x) => (x.type === 'intakeSave' || x.type === 'intakeText') && x.status !== 'cancelled') || null;
@@ -17767,7 +17777,7 @@ function _ikFamilyHtml(det, list, st, a) {
 // The consent outcome (§7.4): the form's date and outcome, Save to Elvanto (consentSave), the steps.
 function _ikConsentHtml(det, list, st) {
   const d = det.detail, acts = det.actions || [];
-  if (det.unreadable) return _ikHead(det, st, null) + '<div class="lk-alert warn">' + icS('info') + '<div>Unreadable: refresh</div></div>';
+  if (det.unreadable) return _ikHead(det, st, null) + '<div class="lk-alert warn">' + icS('info') + '<div>Unreadable: refresh</div></div>' + _hubMoreHtml(det, list, st, []);
   if (!d) return _ikHead(det, st, null) + '<div class="lk-hint">Done. Nothing more to save.</div>' + _ikResultHtml(_ikAct(acts), null, st);
   const c = d.consent, out = d.outcome || '';
   const line = (c && c.ymd ? 'Consent form ' + _lkDay(c.ymd) : 'No consent form') + (out ? ': ' + out : '');
@@ -17868,7 +17878,7 @@ function _hubNext(c) {
   if (f && !open && ['contact', 'all'].includes(f.consent) && ((_ik().head || {}).consoleLinkRev || 0) >= 36 && _lkCanRemove(f)) return ['off', 'Take off New People'];
   if (f && !open && c.stage !== 'done' && f.consentDone && !f.dnc && _lkCanComplete(f)) return ['mark', 'Complete step 0'];
   // A row the console holds offers no Mark consent: the hold reason is shown instead (c.reasons, the Save line).
-  if (c.stage === 'decided') return cr && cr.status === 'needs-you' ? null : cr && cr.status !== 'done' ? ['consent', 'Mark consent'] : _hubMarkOk(c) ? ['mark', 'Mark consent'] : null;
+  if (c.stage === 'decided') return cr && cr.status === 'needs-you' ? null : cr && cr.status !== 'done' ? ['consent', 'Mark consent'] : _hubMarkOk(c) ? ['mark', 'Mark not received'] : null;
   return null;
 }
 // The one line for a child with no next step and no reason: a card is never silent (only Done and off step 0 says nothing).
@@ -17984,6 +17994,7 @@ async function _hubLoad(quiet) {
     I.hub = { lists, flows: fl ? fl.rows || [] : null, snap, at: Date.now(), bulk: h.bulk || (I.hub && I.hub.bulk) || {}, nr: h.notReceived || null, autoRun: h.autoRun || (I.hub && I.hub.autoRun) || null }; I.hubFailed = failed.filter((k) => !lists[k]); // CH-Q4: Refresh asks these
     I.hubBack = 0;
     if (I.hubPend) _hubKeepPend(I);
+    if (I.key && I.date) I.list = lists[I.tab + '|' + I.date] || I.list; // a Refresh from the family page
     // the console's push now says it; or (CH-B2) the server disagrees, nothing of mine is queued or in flight and my reply is over 5 s old
     // (the server's 2.5 s hub cache can answer the read right after the tap from before it), so a refused Decline shows as not declined
     const dAt = I.declAt = I.declAt || {}, mk = I.mk || {};
@@ -18009,6 +18020,7 @@ async function _hubLoad(quiet) {
   if (_ik() !== I || I.gen !== gen) return;
   if (!quiet) _usLoad().then(() => { if (_ik() === I) _ikDraw(); });
   _ikDraw(); _ikSchedule();
+  if (I.key && I.date) _ikLoadRow(true).then(() => { if (_ik() === I) _ikDraw(); }); // the plan the Refresh just re-read
   if (I.hub && I.cw && I.cw.show) _cwSheet();
   if (I.cwChain) _cwNext();
 }
@@ -18052,9 +18064,9 @@ function _hubLanded(I, failed) {
 }
 // Refresh: the console re-reads the consent lists (rev 19 ask; an older console: the on-demand lookups) and each list of _hubAsked, newest first.
 async function _hubRefresh() {
-  const I = _ik();
-  if (I.hubAsk && I.hubAskWk === _hubWk()) return; // another week's refresh does not block this one
-  const live = !!(I.hub && I.hub.snap && I.hub.snap.live), dates = _hubAsked(), ks = dates.length ? dates : live ? IK_LK_KINDS : [];
+  const I = _ik(), one = I.key && I.date ? I.tab + '|' + I.date : null; // an open family asks for its own list
+  if (I.hubAsk && I.hubAskWk === _hubWk() && (!one || one in (I.hubAsks || {}))) return; // another week's refresh does not block this one
+  const live = !!(I.hub && I.hub.snap && I.hub.snap.live), dates = one ? [one] : _hubAsked(), ks = dates.length ? dates : live ? IK_LK_KINDS : [];
   Object.assign(I, { hubAsk: Date.now(), hubAskFrom: Date.now(), hubAskWk: _hubWk(), hubMsg: '', hubRetry: false, hubSent: false, hubDone: 0, hubAsks: Object.fromEntries(ks.map((k) => [k, k.includes('|') ? null : (_hubList(k) || {}).takenAt || null])) });
   const asks = I.hubAsks;
   _ikDraw();
@@ -18080,10 +18092,10 @@ function _hubSaveTag(c) {
   const t = !a ? null : _ikOpenAct(a) ? ['Saving…', 'ik-wait'] : a.status === 'sent' ? ['Saved', 'ik-ok'] : a.status === 'refused' || a.status === 'unclear' ? ["Didn't save", 'ik-bad'] : null;
   return t ? `<span class="lk-tag ${t[1]}">${esc(t[0])}</span>` : '';
 }
-function _hubFamRow(f, fi) {
+function _hubFamRow(f, fi, sec) { // sec: the stage section it sits in, whose chip is not repeated
   const many = f.kids.length > 1;
   return `<div class="li lk-row rc" role="button" tabindex="0" onclick="_hubOpen(${Number(fi)}, 0)"><div class="rc-top"><div class="lk-nm">${esc(f.title)}</div>`
-    + `<span class="rc-pills">${f.kids.map((c) => _hubChip(c, many) + _hubSaveTag(c)).join('')}</span>${f.date ? `<span class="lk-d">${esc(_lkDay(f.date))}</span>` : ''}${icS('chevr')}</div>`
+    + `<span class="rc-pills">${f.kids.map((c) => (c.stage === sec ? '' : _hubChip(c, many)) + _hubSaveTag(c)).join('')}</span>${f.date ? `<span class="lk-d">${esc(_lkDay(f.date))}</span>` : ''}${icS('chevr')}</div>`
     + f.kids.flatMap((c) => _hubChoicePending(c) ? [`<div class="lk-st wait">${esc((many ? c.name + ': ' : '') + 'Saving your choice…')}</div>`] : c.reasons.map((r) => `<div class="lk-st ${r[0] === 'waiting' ? 'grey' : r[0] === 'hold' ? 'wait' : 'bad'}">${esc((many ? c.name + ': ' : '') + r[1])}</div>` + (r[1] === 'Profile archived' ? `<div class="lk-d">${esc(IK_HOLD[r[1]])}</div>` : ''))).join('')
     + f.kids.map((c) => { const w = _hubChoicePending(c) || c.reasons.length ? '' : c.next ? (['off', 'mark'].includes(c.next[0]) ? c.next[1] : '') : _hubWhy(c); return w ? `<div class="lk-st grey">${esc((many ? c.name + ': ' : '') + w)}</div>` : ''; }).join('')
     + f.kids.map((c) => { // Save all: why this child's row did not save, until a later save of that row (saWas = its newest action then)
@@ -18091,7 +18103,7 @@ function _hubFamRow(f, fi) {
       return r ? `<div class="lk-st bad">${esc((many ? c.name + ': ' : '') + _ik().saErr[r.key])}</div>` : '';
     }).join('')
     + f.kids.map((c) => _hubSvcLine(c, many)).join('')
-    + f.kids.map((c, ci) => _hubDeclBtn(c, many, fi, ci)).join('') + '</div>';
+    + f.kids.map((c, ci) => { const ch = _hubChoiceBtns(c, many, fi, ci); return ch ? `<div class="hub-acts">${ch}</div>` : ''; }).join('') + '</div>';
 }
 // Inactive profiles show their consent fields (16 Dec 2026): the Inactive hold and its buttons are only the fallback for a page with none.
 // Rev 28 (inactive consent buttons): the consent row's services count ("Services: not known" = no matched student; no key = not an Inactive hold)
@@ -18162,14 +18174,15 @@ async function _hubChoiceGo() {
   if (p) await _hubMarkRow('consent', p.date, p.key, p.choice, 'consentChoice');
 }
 // Rev 24 Decline: a needs-you or ready row (the one the family opens) can be declined; the console is told with an intakeMark.
-function _hubDeclBtn(c, many, fi, ci) {
+// 2 Jan 2027: on the family page (under More), no longer on the hub card.
+function _hubDeclBtn(c) {
   const early = c.stage === 'form' || c.stage === 'elvanto', t = early ? c.intake || c.consent : c.consent || c.intake;
   const left = !!c.consent && !!c.consent.row && c.consent.row.outcome === HUB_LEFT_VISITOR; // S6: a Decline here would replace the Leave-inactive mark and leave them in Visitors
-  const mode = t === c.intake ? 'intake' : 'consent';
-  const dec = !t || !t.row || (t.row.status !== 'needs-you' && t.row.status !== 'ready') || left || _hubChoicePending(c) ? '' // no Decline against a choice the console is working on
-    : `<button type="button" class="btn btn-secondary btn-sm" onclick="event.stopPropagation();_hubDeclAsk(${_icJs(mode)},${_icJs(t.date)},${_icJs(t.row.key)},${_icJs(c.name || '')})">${esc(many ? 'Decline ' + String(c.name || '').split(' ')[0] : 'Decline')}</button>`;
-  const ch = _hubChoiceBtns(c, many, fi, ci);
-  return dec || ch ? `<div class="hub-acts">${ch}${dec}</div>` : ''; // Decline goes last, same secondary look; 3 Dec: compact (hub-acts)
+  if (!t || !t.row || left || _hubChoicePending(c)) return ''; // no Decline against a choice the console is working on
+  const mode = t === c.intake ? 'intake' : 'consent', I = _ik(), mine = (I.decl || {})[mode + '|' + t.date + '|' + t.row.key];
+  const row = ((((I.hub || {}).lists || {})[mode + '|' + t.date] || {}).rows || []).find((r) => r.key === t.row.key) || t.row; // the page holds the row as it was opened
+  if ((mine !== undefined ? mine : row.declined) || (row.status !== 'needs-you' && row.status !== 'ready')) return '';
+  return `<button type="button" class="btn btn-secondary btn-sm" onclick="_hubDeclAsk(${_icJs(mode)},${_icJs(t.date)},${_icJs(t.row.key)},${_icJs(c.name || '')})">${esc((((I.hubFam || {}).kids) || []).length > 1 ? 'Decline ' + String(c.name || '').split(' ')[0] : 'Decline')}</button>`;
 }
 // Declined chip body: only the declined rows, each with Undo (no Save, no Text).
 function _hubDeclHtml(M) {
@@ -18344,9 +18357,9 @@ function _hubBodyHtml() {
     + (lat.length ? `<details class="lk-done"${open.later ? ' open' : ''} ontoggle="_hubToggle('later', this.open)"><summary>${esc('Left pending (' + lat.length + ')')} ${icS('chevd')}</summary>` + lat.map(([f, i]) => _ikClRow(f, i, '', st)).join('') + '</details>' : '')
     + _hubLoneParents()
     + HUB_STAGES.map(([k, label]) => {
-      const fs = fams.filter((f) => f.stage === k && !(k === 'done' && f.date < old));
+      const fs = fams.filter((f) => f.stage === k && !f.needs && !(k === 'done' && f.date < old)); // a family that needs action is listed there only
       return `<details class="lk-done"${open[k] ? ' open' : ''} ontoggle="_hubToggle('${k}', this.open)"><summary>${esc(label + ' (' + fs.length + ')')} ${icS('chevd')}</summary>`
-        + _hubBulkHtml(k, M) + (fs.map(row).join('') || '<div class="lk-hint">None.</div>') + '</details>';
+        + _hubBulkHtml(k, M) + (fs.map((f) => _hubFamRow(f, M.fams.indexOf(f), k)).join('') || '<div class="lk-hint">None.</div>') + '</details>';
     }).join('');
 }
 // The picker lives on the server (hub-pick.ts): hub.bulk[kind][date] = {n, assume} counts its rows per date, GET /link/hub/pick returns them.
@@ -18369,8 +18382,8 @@ function _hubBulkBtn(M, kind, label, wk) {
 }
 function _hubTextAll(n) { return 'Text all ' + n + (n === 1 ? ' parent' : ' parents'); }
 function _hubBulkHtml(stage, M) {
-  const b = (kind, label) => _hubBulkBtn(M, kind, label);
-  const h = stage === 'elvanto' ? b('save', (n) => 'Save all ' + n) + b('text', _hubTextAll)
+  const b = (kind, label) => _hubBulkBtn(M, kind, label, _hubWk());
+  const h = stage === 'elvanto' ? b('save', (n) => 'Save all ' + n)
     : stage === 'decided' ? b('consent', (n) => 'Save all ' + n) + b('approve', (n) => 'Approve all ' + n) + _hubNrBtn() : '';
   return h ? `<div class="strip">${h}</div>` : '';
 }
@@ -18378,14 +18391,21 @@ function _hubBulkHtml(stage, M) {
 // Each is the step sheet's own Complete, signed "I am"; the server adds the not-received mark. Auto-record takes the same rows.
 function _hubNrRows() {
   const nr = (_ik().hub || {}).nr;
-  return nr && !_lkCapOff('completeStep') ? nr.ids.map(_lkFlowRow).filter((r) => r && _lkFlowFree(r)).slice(0, 50) : []; // the confirm's list is kept in I.nrAsk
+  return nr && !_lkCapOff('completeStep') ? _hubNrWeek(nr.ids).map(_lkFlowRow).filter((r) => r && _lkFlowFree(r)).slice(0, 50) : []; // the confirm's list is kept in I.nrAsk
+}
+// The chosen week, by the family's date as the list shows it: a confirm never names or sends anyone from another week.
+function _hubNrWeek(ids) {
+  const wk = _hubWk();
+  if (wk === 'all') return ids;
+  const today = _siteDay(Date.now()), shown = new Set(_hubM().fams.filter((f) => _hubInWeek(f.date, wk, today)).flatMap((f) => f.kids.map((c) => c.flow && c.flow.rowId)));
+  return ids.filter((id) => shown.has(id));
 }
 function _hubNrBtn() {
   const n = _hubNrRows().length;
   return n ? `<button type="button" class="btn btn-primary btn-sm" onclick="_hubNrOpen()">Mark all ${n} not received</button>` : '';
 }
 function _hubNrOpen() {
-  const rows = _hubNrRows(), n = rows.length, left = (((_ik().hub || {}).nr || {}).left || []).map(_lkFlowRow).filter(Boolean).map((r) => _ikFormName(r.name));
+  const rows = _hubNrRows(), n = rows.length, left = _hubNrWeek(((_ik().hub || {}).nr || {}).left || []).map(_lkFlowRow).filter(Boolean).map((r) => _ikFormName(r.name));
   if (!n) return;
   if (!getMyLeaderId()) { _lkIamPick(_hubNrOpen); return; }
   _ik().nrAsk = rows.map((r) => r.rowId);
@@ -18436,7 +18456,7 @@ async function _hubBulkOpen(kind, wk, cw) {
   const title = type === 'intakeText' ? `Text ${n} parent${n === 1 ? '' : 's'}?` : kind === 'approve' ? `Approve ${n} form${n === 1 ? '' : 's'} to profiles?` : type === 'consentSave' ? `Save ${n} consent${n === 1 ? '' : 's'} to Elvanto?` : `Save ${n} famil${n === 1 ? 'y' : 'ies'} to Elvanto?`;
   modal(`<div class="mo-title">${esc(title)}</div>`
     + (type === 'consentSave' ? _ikSaveAllGroups(items) : items.map((it) => `<div class="ik-step"><span class="ik-dot"></span><span>${esc(it.title + (it.sendTo ? ': ' + it.sendTo : ''))}</span></div>`).join(''))
-    + (type === 'intakeText' ? `<div class="ik-line">${esc('Writes to Elvanto. Each one sends the consent text and completes the step: ' + [...new Set(items.map((it) => it.stepText).filter(Boolean))].join('; ') + ". Elvanto sends them. They can't be recalled.")}</div>` + `<div class="ik-line">${esc('Texts go out 7 am to 9:30 pm. Later ones wait until 7 am.')}</div>` : '')
+    + (type === 'intakeText' ? `<div class="ik-line">${esc("Writes to Elvanto. Each one sends the consent text and completes the step. Elvanto sends them. They can't be recalled.")}</div>` + `<div class="ik-line">${esc('Texts go out 7 am to 9:30 pm. Later ones wait until 7 am.')}</div>` : '')
     + (type !== 'intakeText' ? `<div class="ik-line">${esc('Writes to Elvanto. ' + (type === 'consentSave' && kind !== 'approve' ? 'Records consent for ' + n + '. ' : '') + IK_UNDO)}</div>` : '')
     + (type === 'consentSave' && items.some((it) => it.outcome === 'No reply: assume consent' || it.assume) ? `<div class="ik-line">${esc(_ikD26())}</div>` : '')
     + `<p class="lk-sub lk-mt">${esc(skipped.length ? 'Not included (open them to see why): ' + skipped.join(', ') + '.' : '')}</p>`
@@ -18530,7 +18550,7 @@ function _hubTopHtml() {
   const msg = run ? '' : (mine && I.hubMsg) || (lost ? lost + ' of ' + ks.length + " lists didn't load" : '');
   return `<div class="ik-stl">${at ? `<span class="lk-d">Checked ${esc(_lkSeen(at))} ·</span>` : ''}<button type="button" class="ik-lnk"${run ? ' disabled' : ''} onclick="_hubRefresh()">${run ? _hubAskText(I) : 'Refresh'}</button>${msg ? `<span class="lk-st wait" role="status"> · ${esc(msg)}</span>` : ''}</div>`
     + `<div class="tbbar" role="group" aria-label="Show">${[['cur', 'Current week'], ['last', 'Last week'], ['all', 'All']].map(([k, l]) => `<button type="button" class="tbbtn ${_hubWk() === k ? 'on' : ''}" aria-pressed="${_hubWk() === k}" onclick="_hubSetWk('${k}')">${esc(l)}</button>`).join('')}</div>`
-    + (wd ? `<div style="margin-bottom:var(--s3)"><button type="button" class="btn btn-secondary btn-sm" onclick="_cwOpen(${_icJs(wd[0])},${_icJs(wd[1])})">Open this week's sheet</button></div>` : '')
+    + (wd ? `<div style="margin-bottom:var(--s3)"><button type="button" class="btn btn-secondary btn-sm" onclick="_cwOpen(${_icJs(wd[0])},${_icJs(wd[1])})">${esc('Open sheet: ' + _lkDay(wd[1]))}</button></div>` : '')
     + _ikBanner(st, _hubAge(I)) + (I.err ? `<div class="lk-alert warn">${icS('info')}<div>${esc(I.err)}</div></div>` : '');
 }
 function _hubPage() {
@@ -18556,13 +18576,14 @@ function _hubOpen(fi, ci, swap) {
   if (t) _ikLoadRow(false).then(() => { _ikDraw(); _ikSchedule(); });
 }
 function _hubKid(i) { const I = _ik(), fi = (I.hubShown || []).indexOf(I.hubFam); if (fi >= 0 && i !== I.hubKid) _hubOpen(fi, i, true); }
-function _hubStripHtml() {
+function _hubStripHtml() { const h = _hubStripInner(); return h ? `<div class="card">${h}</div>` : ''; }
+function _hubStripInner() {
   const I = _ik(), f = I.hubFam, c = f && f.kids[I.hubKid];
   if (!f || !c) return '';
   const at = HUB_STAGES.findIndex((s) => s[0] === c.stage);
-  return `<div class="card"><div class="lk-svc-t">${esc(f.title)}</div><div class="lk-d">${HUB_STAGES.map(([, l], i) => i === at ? '<b>' + esc(l) + '</b>' : esc(l)).join(' ' + icS('arrr') + ' ')}</div>`
+  return `<div class="lk-svc-t">${esc(f.title)}</div><div class="lk-d">${HUB_STAGES.map(([, l], i) => i === at ? '<b>' + esc(l) + '</b>' : esc(l)).join(' ' + icS('arrr') + ' ')}</div>`
     + (f.kids.length > 1 ? `<div class="tbbar">${f.kids.map((k, i) => `<button type="button" class="tbbtn ${i === I.hubKid ? 'on' : ''}" onclick="_hubKid(${i})">${esc(String(k.name || '').split(' ')[0] + ': ' + ((HUB_STAGES.find((s) => s[0] === k.stage) || [])[1] || ''))}</button>`).join('')}</div>` : '')
-    + (c.mis ? _ikMisRow(c.mis.row, c.mis.i, '', _ikSt()) : '') + '</div>';
+    + (c.mis ? _ikMisRow(c.mis.row, c.mis.i, '', _ikSt()) : '');
 }
 // ONE primary button: Save to Elvanto (Mark consent on a consent row) while steps are left, else Text parent.
 function _hubNextHtml(det, list, st) {
@@ -18585,6 +18606,8 @@ function _hubKidMore(c) {
   if (c && c.flow) out.push('<button type="button" class="btn btn-secondary btn-sm" onclick="_hubRemove()">Remove from New People</button>');
   if (ul >= 0) out.push(`<button type="button" class="btn btn-secondary btn-sm" onclick="_ikClUnlink(${Number(ul)})">Unlink consent form</button>`);
   if (c && _hubMarkOk(c) && !(c.next && c.next[0] === 'mark')) out.push('<button type="button" class="btn btn-secondary btn-sm" onclick="_hubMark()">Mark not received</button>');
+  const dec = c && (c.intake || c.consent) ? _hubDeclBtn(c) : '';
+  if (dec) out.push(dec); // last
   return out;
 }
 function _hubMoreHtml(det, list, st, keeps) {
@@ -18624,7 +18647,7 @@ function _hubFlowCard() {
   if (!c) return '<div class="lk-hint">Not on New People step 0 any more.</div>';
   const nx = _hubNext(c), k = nx && nx[0]; // read live: a tap just made changes it
   const line = k === 'off' ? 'Do not contact.' : k === 'mark' ? (r.consentDone ? 'Consent is on the profile.'
-    : 'No consent reply by ' + _lkDay(_hubFriday(c)) + '. Mark consent records "Consent not received" (dated today), then completes step 0.') : _hubWhy(c) || 'Not on New People step 0 any more.';
+    : 'No consent reply by ' + _lkDay(_hubFriday(c)) + '.') : _hubWhy(c) || 'Not on New People step 0 any more.';
   const more = _hubKidMore(c), no = r && _lkFlowAct(r);
   return `<div class="card"><div class="lk-d">${esc(line)}</div>${no && no.status === 'refused' ? `<div class="lk-st bad">${esc(no.detail || no.message || "The console couldn't do this. Do it in Elvanto.")}</div>` : ''}${k === 'off' ? `<button type="button" class="btn btn-primary btn-full lk-mt" onclick="_hubOffAsk()">${esc(nx[1])}</button>` : k === 'mark' ? `<button type="button" class="btn btn-primary btn-full lk-mt" onclick="_hubMark()">${esc(nx[1])}</button>` : ''}</div>`
     + (more.length ? `<details class="lk-done"${_ik().moreOpen ? ' open' : ''} ontoggle="_ik().moreOpen = this.open"><summary>More ${icS('chevd')}</summary><div class="card">${more.map((h) => `<div class="lk-mt">${h}</div>`).join('')}</div></details>` : '');
@@ -18686,11 +18709,11 @@ function _ikSchedule() {
     || Object.values(I.mk || {}).some(Boolean) || (!I.key && !!I.hub && _hubM().fams.some((f) => f.kids.some(_hubChoicePending))); // CH-B5: a choice or mark on its way
   // GAP-2: 5 s while pending. A poll that fires while the phone is away (e.g. in Messages, watching for the text) re-arms
   // instead of dying, so the result shows within ~5 s of coming back, not at the next 60 s link tick.
-  const ask = !!I.hubAsk && !I.key;
+  const ask = !!I.hubAsk;
   if (busy || ask) I.poll = setTimeout(() => {
     I.poll = null;
     if (_ik() !== I || S.page !== 'link-intake') return;
-    if (document.visibilityState === 'hidden') _ikSchedule(); else if (I.key && !String(I.key).startsWith('flow:')) _ikLoad(true); else _hubLoad(true);
+    if (document.visibilityState === 'hidden') _ikSchedule(); else if (I.key && !String(I.key).startsWith('flow:') && !I.hubAsk) _ikLoad(true); else _hubLoad(true);
   }, I.key && !String(I.key).startsWith('flow:') ? 5000 : Math.max(busy ? 5000 : 20000, I.hubBack || 0)); // I-1 fix 3: the hub waits out a 503 back-off; a family page keeps 5 s
   for (const k of IK_LK_KINDS) { const x = I.lk && I.lk[k]; if (x && (x.st === 'waiting' || x.st === 'working') && !x.poll) _ikLkPoll(k); }
   if (!I.fixPoll) _ikFixPoll();
