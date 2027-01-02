@@ -15,7 +15,7 @@ import { RateLimiter } from '../../utils/rate-limiter';
 import { RequestTimeoutError, withTimeout } from '../../utils/timeout';
 import { requestContext, type CancellableQuery } from '../../utils/request-context';
 import { generateId } from '../../utils/id';
-import { LinkOff } from '../../core/errors/link-errors';
+import { LinkOff, LinkSwitchedOff } from '../../core/errors/link-errors';
 import { NewNamesSchema } from '../../services/account.service';
 
 const logger = createLogger('http');
@@ -235,8 +235,8 @@ export function createApp(routes: Route[], authService: AuthService, health?: ()
         timedOut = err instanceof RequestTimeoutError;
         const r = errorResponse(err);
         // T3: every 5xx goes to the admin Error log (code + route + role only), before the reply so serverless can't freeze it.
-        // CRON_OFF is the intended state (CRON_SECRET unset), so a hit on the cron GET leaves no row.
-        if (r.status >= 500 && errorLog && r.body.code !== 'CRON_OFF') {
+        // CRON_OFF is the intended state (CRON_SECRET unset), so a hit on the cron GET leaves no row; nor does the link switch an admin turned off.
+        if (r.status >= 500 && errorLog && r.body.code !== 'CRON_OFF' && !(err instanceof LinkSwitchedOff)) {
           await errorLog.record({ category: categoryForCode(r.body.code), code: r.body.code, route: routeLabel, status: r.status,
             role: ctx?.role ?? (route.sync ? 'console' : route.cron ? 'cron' : null) });
         }

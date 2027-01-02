@@ -83,6 +83,8 @@ export class LinkNotYours extends AppError {
 export class LinkOff extends AppError {
   constructor() { super('LINK_OFF', 'The YS link is off.', 503); }
 }
+/** The same reply when an admin turned the Live Elvanto link switch off: intended, so the adapter writes no Error log row. */
+export class LinkSwitchedOff extends LinkOff {}
 
 export class LinkContractMismatch extends AppError {
   constructor() {

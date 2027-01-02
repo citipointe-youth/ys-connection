@@ -2,6 +2,7 @@
 // In front of the import service, which stays as the Import screen uses it. Counts and codes only in every reply and Error log row.
 import { ZodError } from 'zod';
 import { AppError, BadRequestError } from '../core/errors/app-error';
+import { LinkSwitchedOff } from '../core/errors/link-errors';
 import { DirectImportRequest, DirectImportStatusRequest } from '../core/link-contract';
 import type { ImportOutcome, ImportRecord } from '../core/entities/attendance';
 import type { Actor } from '../core/entities/user';
@@ -77,7 +78,7 @@ export function makeDirectImportService(d: DirectImportDeps) {
     if (Buffer.byteLength(req.csv) > MAX_BYTES) throw refuse('IMPORT_TOO_LARGE');
     await checkConsole(req.consoleId);
 
-    const [before, { ministryConfig: { structure: { timeZone }, import: { leaderTag } } }] = await Promise.all([
+    const [before, { ministryConfig: { modules, structure: { timeZone }, import: { leaderTag } } }] = await Promise.all([
       d.imports.findById(req.uploadId), d.settings.getSettings()]);
     const now = Date.now();
     const today = brisbaneToday(new Date(now), timeZone);
@@ -91,6 +92,7 @@ export function makeDirectImportService(d: DirectImportDeps) {
       return { ...result, repeat: false, otherImport: await otherThan(r) };
     };
     if (before) return landed(before);
+    if (modules.liveLink === false) throw new LinkSwitchedOff(); // the console sends the file by the website instead
 
     if (!file) throw refuse(req.csv.trim().includes('\n') ? 'IMPORT_UNREADABLE' : 'IMPORT_EMPTY'); // one line = a header and no rows
     if (file.type !== req.type) throw refuse('IMPORT_WRONG_TYPE');

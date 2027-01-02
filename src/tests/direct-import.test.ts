@@ -93,6 +93,36 @@ describe('the key and the console', () => {
   });
 });
 
+describe('the Live Elvanto link switch', () => {
+  const turn = async (t: Ctx, on: boolean) => { const { ministryConfig: m } = await t.repos.settings.getSettings();
+    await t.repos.settings.updateSettings({ ministryConfig: { ...m, modules: { ...m.modules, liveLink: on } } }); };
+  it.each(files)('%s, off: the 503 the console answers by using the website; nothing imported, no Error log row, also by hand; on again: imported', async (_k, csv) => {
+    const t = await setup();
+    await turn(t, false);
+    for (const byHand of [false, true]) expect(await t.send(csv, { byHand })).toMatchObject({ status: 503, body: { code: 'LINK_OFF' } });
+    expect(await t.repos.imports.findAll()).toEqual([]);
+    expect(await people(t)).toEqual([]);
+    expect(await t.errors()).toEqual([]); // its text says the sync token is missing, which is not so here
+    await t.website(csv); // the backup still works
+    await turn(t, true);
+    expect((await t.send(csv, { byHand: true })).status).toBe(200);
+  });
+  it('off after a file landed: the status ask and the same upload again still say it landed', async () => {
+    const t = await setup(), uploadId = randomUUID();
+    const sent = await t.send(SERVICE, { uploadId });
+    await turn(t, false);
+    expect(await t.status(uploadId)).toMatchObject({ status: 200, body: { landed: true, counts: sent.body.counts } });
+    expect(await t.send(SERVICE, { uploadId })).toMatchObject({ status: 200, body: { counts: sent.body.counts } });
+    expect(await t.repos.imports.findAll()).toHaveLength(1);
+  });
+  it('a missing sync token still leaves its row', async () => {
+    const t = await setup();
+    delete process.env['LINK_SYNC_TOKEN'];
+    await t.send(SERVICE);
+    expect((await t.errors()).map((e) => e.code)).toEqual(['LINK_OFF']);
+  });
+});
+
 describe('an import by the link equals one by the website', () => {
   it.each(files)('%s: the same counts and the same students', async (_n, csv) => {
     const [link, web] = [await setup(), await setup()];
