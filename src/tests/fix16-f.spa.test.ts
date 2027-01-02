@@ -83,11 +83,11 @@ describe('F-20(b) flow tick and select-all (compact since 11 Dec: no 44 px)', ()
   });
 });
 
-describe('F-48(f) the "same name" chip does not wrap', () => {
-  it('nowrap', () => {
+describe('F-48(f) the "same name" chip is never cut off', () => {
+  it('on its own line, free to wrap, not inside the one-line name', () => {
     reset();
     const h = f._lkFlowRowHtml(R({ sameName: true }), '2026-10-16', false);
-    expect(h).toMatch(/white-space:nowrap[^>]*>same name as another row/);
+    expect(h).toMatch(/<\/div><div><span class="lk-od"[^>]*white-space:normal[^>]*>same name as another row/);
   });
 });
 

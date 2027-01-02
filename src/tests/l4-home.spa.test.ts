@@ -17,28 +17,9 @@ describe('L4 T11 calm Home', () => {
   it('flat hero, Trends icon-only, grade control inside the hero', () => {
     expect(HOME).not.toContain('linear-gradient(150deg');
     expect(HERO).toContain('<div class="hero">'); expect(HOME).toContain('_homeHeroHtml(');
-    // L3-10: the name shows only for a quad-scoped login, behind _quadOf( (42240976 removed it for everyone).
-    expect(HERO.split('u.displayName')).toHaveLength(2);
-    expect(HERO).toContain('const heroName = quad ? `<div');
-    expect(HERO).toContain("${esc(u.displayName)}</div>` : '';");
+    expect(HERO).not.toContain('displayName'); // 2 Jan 2027: the header already names the login; the hero does not repeat it
     expect(HERO).toMatch(/onclick="go\('trends'\)"[^>]*>Trends ›<\/button>/); // T1: text button beside Prev term
-    const hero = HERO;
-    expect(HERO).toContain("const gsb = _gsBar('home');"); expect(hero).toContain('gsb'); // L3-10: the call moved above the hero so the name can share its row
-  });
-  it('L3-10: the hero row holds the name (ellipsis) then the chips; no name when the login is not quad-scoped', () => {
-    const f = loadFns(['_quadOf'], 'var S = { user: null };');
-    const name = (u: any) => { const heroName = f._quadOf(u) ? 'NAME:' + u.displayName : ''; return heroName; };
-    expect(name({ role: 'quad', quad: 'junior-girls', displayName: 'Junior Girls' })).toBe('NAME:Junior Girls');
-    expect(name({ role: 'oversight', quad: 'senior-guys', displayName: 'Sample Dummyton' })).toBe('NAME:Sample Dummyton');
-    expect(name({ role: 'oversight', quad: null, displayName: 'Sample Dummyton' })).toBe('');
-    expect(name({ role: 'admin', quad: null, displayName: 'Sample Dummyton' })).toBe('');
-    expect(name({ role: 'leader', displayName: 'Sample Dummyton' })).toBe('');
-    const hero = HERO.slice(HERO.indexOf('const gsb = _gsBar'), HERO.indexOf('body += `<table'));
-    for (const css of ['margin:0 0 var(--s2)', 'min-width:0', 'flex:1 1 0', 'flex:none', 'overflow:hidden', 'white-space:nowrap', 'text-overflow:ellipsis', 'font-family:var(--font-display);font-weight:700', 'font-size:var(--f-17)']) expect(hero).toContain(css);
-    expect(hero.indexOf('${heroName}')).toBeLessThan(hero.indexOf('${gsb}')); // name first, chips after (operator 8 Dec)
-    expect(hero).not.toContain('text-align:right');
-    expect(hero).toContain(': gsb);'); // no chips and no name: the hero is as it was; chips only: just the chips
-    expect(hero).not.toContain('icN('); // no icon
+    expect(HERO).toContain("const gsb = _gsBar('home');"); expect(HERO).toContain(`'<div class="hero">' + gsb;`); // the grade control sits first, nothing above it
   });
   it('slot under hero, then the attention line', () => {
     const i = HOME.indexOf('/*NEWP-HOOK*/');

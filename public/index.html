@@ -2948,8 +2948,10 @@ async function _lgremOpen(gid, d) {
   const g = (LINK.groups || []).find((x) => x.groupId === gid);
   if (!g) { toast("This group isn't on this login."); return; }
   _lkOpenGroup(gid, true);
-  const start = _lkWeekStart(d);
-  if (!g.openAction && !_lkWeekReport(g, { start, end: _lkAddDays(start, 6) })) _lkNewReport(d); // a report still pending from the app counts as in
+  const start = _lkWeekStart(d), w = { start, end: _lkAddDays(start, 6) };
+  const back = _lkWeeks(_lkToday()).findIndex((x) => x.start === start); // the Home card may be last week's
+  if (back > 0) { LINK.gwk = back; _lkPaintGroups(); }
+  if (!_lkOnWay(g, w) && !_lkWeekReport(g, w)) _lkNewReport(d); // a report still pending from the app counts as in
 }
 
 /* ── ID CHECKS MODULE ── */
@@ -5723,7 +5725,7 @@ function _homeNums(sc, trends, lgStats, gs, u) {
   };
 }
 // The hero: flat navy (DS-Q8), shared by the quad Home and the Student leader Home. n = _homeNums / _leaderHomeNums;
-// a null number draws a dash (a reply that lacks it), never a 0. L3-10: a login with a quad sees its own name on the chips row.
+// a null number draws a dash (a reply that lacks it), never a 0. The login name is in the header only (2 Jan 2027).
 function _homeHeroHtml(u, quad, n, lifegroupsOn) {
   const v = x => x == null ? '–' : x;
   const big = x => `<span style="font-family:var(--font-display);font-size:var(--f-22);font-weight:700">${v(x)}</span>`;
@@ -5731,8 +5733,7 @@ function _homeHeroHtml(u, quad, n, lifegroupsOn) {
   const head = lbl => `<colgroup><col style="width:40%"><col style="width:30%"><col style="width:30%"></colgroup><thead><tr><th style="font-size:var(--f-12);text-align:left">${lbl}</th><th style="font-size:var(--f-12);text-align:center">Seen</th><th style="font-size:var(--f-12);text-align:center">Weekly</th></tr></thead>`;
   // IP-Q6: the stat columns stop growing at 420 px (D6).
   const gsb = _gsBar('home');
-  const heroName = quad ? `<div style="margin:0 0 var(--s2);min-width:0;flex:1 1 0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-family:var(--font-display);font-weight:700;font-size:var(--f-17);line-height:32px">${esc(u.displayName)}</div>` : '';
-  let body = '<div class="hero">' + (heroName ? `<div style="display:flex;align-items:flex-start;gap:8px;min-width:0">${heroName}<div style="flex:none">${gsb}</div></div>` : gsb);
+  let body = '<div class="hero">' + gsb;
   body += `<table style="width:100%;max-width:420px;border-collapse:collapse;table-layout:fixed">${head('This term')}<tbody>`
     + row(esc(L('service')), big(n.svcUniq), big(n.svcAvg)) + (lifegroupsOn ? row(esc(L('smallGroupPlural')), big(n.grpUniq), big(n.grpAvgWk)) : '') + '</tbody></table>';
   const hb = 'background:transparent;border:0;color:var(--surface);font:inherit;font-size:var(--f-12);font-weight:600;padding:4px 0;cursor:pointer;display:flex;align-items:center;gap:5px';
@@ -6517,10 +6518,9 @@ function renderConnectView() {
         </div>
       </div>
     </div>
-    <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:12px">
+    <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:6px;margin-bottom:12px">
       <div class="stat stat-sm"><div class="stat-v">${totalStudents}</div><div class="stat-l">Total</div></div>
       <div class="stat stat-sm"><div class="stat-v" style="color:var(--ok)">${connectedCount}</div><div class="stat-l">Connected</div></div>
-      <div class="stat stat-sm"><div class="stat-v" style="color:var(--warn)">${Math.max(0, totalStudents - connectedCount)}</div><div class="stat-l">Pending</div></div>
     </div>
     ${_newYearBanner(Date.now())}${_missingLeadersHtml()}
     ${unallocDrop}
@@ -9002,7 +9002,8 @@ function _tnRows(x) {
 function _tonightHtml(t, np) {
   const grp = (label, x) => {
     const p = x.problems || [];
-    return `<details class="tn-grp"${p.length ? ' open' : ''}><summary>${esc(label)} · ${Number(x.n)}<span>${p.length ? '' : 'All in'}</span></summary>${_tnRows(x)}</details>`;
+    const w = Number(x.waiting) || 0; // absent on an older server
+    return `<details class="tn-grp"${p.length ? ' open' : ''}><summary>${esc(label)} · ${Number(x.n)}<span>${!Number(x.n) ? '' : w ? w + ' waiting' : p.length ? '' : 'All in'}</span></summary>${_tnRows(x)}</details>`;
   };
   const nyp = np ? `<details class="tn-grp"><summary>New people · ${Number(np.n)}</summary>${(np.names || []).map((n) => `<div class="tn-row">${esc(n)}</div>`).join('')}</details>` : '';
   return grp('Check-ins', t.checkins) + nyp + grp('Reports', t.reports) + grp('Flow steps', t.flows);
@@ -13924,7 +13925,7 @@ function _lkResults(items, results) {
     } else if (gid || fr) { // a lifegroup report or a flow step: the answer shows on the group's or the step's row
       const ans = r.outcome === 'refused' ? { id: it.id, type: it.type, status: 'refused', reason: r.reason || null, code: r.code || null, message: r.message || '' }
         : Object.assign({ id: it.id, type: it.type, status: 'pending', reason: null }, r.action || {}, r.outcome === 'duplicate' && r.existingId ? { id: r.existingId } : {});
-      if (gid) { if (!LINK.gres) LINK.gres = {}; LINK.gres[gid] = ans; }
+      if (gid) { if (!LINK.gres) LINK.gres = {}; LINK.gres[gid] = Object.assign(ans, { date: it.payload.date }); }
       else {
         if (!LINK.fres) LINK.fres = {}; LINK.fres[fr] = ans;
         if (r.outcome === 'refused' && LINK.fgone) delete LINK.fgone[fr]; // refused on the spot (not the console's no): the row is honest again
@@ -13982,7 +13983,7 @@ function _lkResults(items, results) {
         const d = LINK.people[it._s], p = d && [].concat(d.people || [], d.leaders || []).find((x) => x.personId === it._p);
         if (p && p.action && p.action.id === it.id && p.action.type === 'checkOut') _lkApply(it._s, it._p, Object.assign({}, p.action, { status: 'cancelled' }));
       }
-      if (r.outcome === 'cancelled' && it._g && LINK.gres) LINK.gres[it._g] = { id: it.id, type: 'submitReport', status: 'cancelled', reason: null };
+      if (r.outcome === 'cancelled' && it._g && LINK.gres) LINK.gres[it._g] = { id: it.id, type: 'submitReport', status: 'cancelled', reason: null, date: (LINK.gres[it._g] || {}).date };
       if (r.outcome === 'cancelled' && it._f && LINK.fres) LINK.fres[it._f] = { id: it.id, type: 'completeStep', status: 'cancelled', reason: null };
       if (r.outcome === 'cancelled' && it._f && LINK.fgone) delete LINK.fgone[it._f]; // C23: the Complete is cancelled, the row comes back
       if (r.outcome === 'too-late' && it._f) say = 'Too late to undo. It is being updated.';
@@ -14930,16 +14931,41 @@ function _lkReportDateFor(meets, w, today) {
 function _lkGroup() { return (LINK.groups || []).find((g) => g.groupId === LINK.gid) || null; }
 // The group's report action: still on this phone, else this phone's last answer, else the server's open row, else the
 // server's last refusal (S-1/D7: a refusal after the leader left still shows on return; absent on an older server).
-function _lkGroupAct(g) {
+// With a week `w` only an action dated in it counts (2 Jan 2027: never January's "Sent" or Cancel on a November week);
+// one with no date (an older server) counts for no week.
+function _lkGroupAct(g, w) {
+  const on = (a) => !!a && (!w || (a.date >= w.start && a.date <= w.end));
   let q = [];
   try { q = _lkQGet(); } catch (e) {}
   for (let i = q.length - 1; i >= 0; i--) {
     const it = q[i];
-    if (it.kind === 'action' && (it.type === 'submitReport' || it.type === 'editReport') && it.payload && it.payload.groupId === g.groupId) {
-      return Object.assign({ id: it.id, type: it.type, status: 'queued', reason: null }, Array.isArray(it._late) && it._late.length ? { late: it._late.map((l) => l.name).join(', ') } : {});
+    if (it.kind === 'action' && (it.type === 'submitReport' || it.type === 'editReport') && it.payload && it.payload.groupId === g.groupId && on(it.payload)) {
+      return Object.assign({ id: it.id, type: it.type, status: 'queued', reason: null, date: it.payload.date }, Array.isArray(it._late) && it._late.length ? { late: it._late.map((l) => l.name).join(', ') } : {});
     }
   }
-  return (LINK.gres && LINK.gres[g.groupId]) || g.openAction || g.lastRefused || null;
+  return [LINK.gres && LINK.gres[g.groupId], g.openAction, g.lastRefused].find(on) || null;
+}
+// A report for week `w` that is on its way or saved. An open row with no date (an older server) blocks too: never send twice.
+function _lkOnWay(g, w) {
+  const a = _lkGroupAct(g, w) || (g.openAction && !g.openAction.date ? g.openAction : null);
+  return a && ['queued', 'pending', 'claimed', 'sent'].includes(a.status) ? a : null;
+}
+// The latest meeting that has started: today from its start time, else last week's, until the next meeting day. '' = the
+// group has no meeting day or time, or it meets today and has not started.
+function _lkMetOn(g, now) {
+  const min = _lkMeetsMin(g.meets);
+  if (min == null || !/\b(sun|mon|tue|wed|thu|fri|sat)/i.test(g.meets)) return '';
+  const today = _siteDay(now), hm = _siteHHMM(now), ws = _lkWeeks(today);
+  let d = _lkReportDateFor(g.meets, ws[0], today);
+  if (d.state === 'later') d = _lkReportDateFor(g.meets, ws[1], today);
+  if (d.state !== 'ok' || (d.date === today && Number(hm.slice(0, 2)) * 60 + Number(hm.slice(3)) < min)) return '';
+  return d.date;
+}
+function _lkOwed(g, now) {
+  const d = _lkMetOn(g, now);
+  if (!d) return false;
+  const start = _lkWeekStart(d), w = { start, end: _lkAddDays(start, 6) };
+  return !_lkWeekReport(g, w) && !_lkOnWay(g, w);
 }
 function _lkGroupsHtml() {
   const gs = LINK.groups;
@@ -14952,9 +14978,10 @@ function _lkGroupsHtml() {
   // Same no-wrap row as the Flows filter (.lk-ff): equal widths, short Jr/Sr labels, boy/girl colours.
   const chips = cats.length > 1 ? `<div class="filter-row lk-ff lk-cf" role="group" aria-label="Filter lifegroups">${[['all', 'All', '']].concat(cats).map(([k, l, c]) =>
     `<button type="button" class="fc${c ? ' lk-ff-' + c : ''}${k === sel ? ' on' : ''}" aria-pressed="${k === sel}" aria-label="${l}" onclick="_lkCatFilter('${k}')">${l.replace(/^(J|S)\w+/, '$1r')}</button>`).join('')}</div>` : '';
-  return chips + gs.filter((g) => sel === 'all' || _lkCat(g) === sel).map((g) => {
+  const now = Date.now(), owed = new Set(gs.filter((g) => _lkOwed(g, now)));
+  return chips + gs.filter((g) => sel === 'all' || _lkCat(g) === sel).sort((a, b) => owed.has(b) - owed.has(a)).map((g) => {
     const a = _lkGroupAct(g);
-    return `<div class="li lk-row" role="button"${_lkTint(g)} onclick="_lkOpenGroup('${esc(g.groupId)}')"><div class="lk-grow"><div class="lk-nm">${esc(lgDisplayName(g.name))}</div>
+    return `<div class="li lk-row" role="button"${_lkTint(g)} onclick="_lkOpenGroup('${esc(g.groupId)}')"><div class="lk-grow"><div class="lk-nm">${esc(lgDisplayName(g.name))}${owed.has(g) ? ' <span class="lk-tag amber">Report due</span>' : ''}</div>
       <div class="lk-d">${esc(_lkLastReportLabel(g))}</div>${a ? `<div class="lk-st ${_lkStatusTone(a)}">${_lkStatusHtml(a, _lkLastSeen())}</div>` : ''}</div>${icS('chevr')}</div>`;
   }).join('');
 }
@@ -14999,20 +15026,23 @@ function _lkReportHtml(g, r) {
 }
 // The week body: every report in the week (a same-day duplicate is flagged), else Submit for that week's meeting date.
 function _lkWeekBodyHtml(g, w) {
-  const rs = _lkWeekReports(g, w);
+  const rs = _lkWeekReports(g, w), a = _lkGroupAct(g, w), s = (LINK.sentAt || {})[g.groupId];
+  const wait = !!a && ['queued', 'pending', 'claimed'].includes(a.status);
+  // L5 CI-Q7: one card. "Waiting to send" (with Undo / Cancel) until the poll answers, then "Saved" + time; Edit comes with
+  // the report. No tick or green before it is saved (2 Jan 2027).
+  const card = (btn) => {
+    const me = (LINK.ldrs || []).find((x) => x.id === getMyLeaderId()), done = a.status === 'sent';
+    const head = done ? icS('check') + ' Saved' + (a.resultAt ? ' ' + esc(_lkTime(a.resultAt)) : '') : esc(a.late ? _lkStatusText(a) : 'Waiting to send');
+    return `<div class="card${done ? ' lk-sentc' : ''}"><div class="lk-svc-t">${head}</div><p class="lk-sub">By ${esc((me && me.fullName) || 'you')}.</p>${btn}</div>`;
+  };
   if (rs.length) {
     const dup = rs.filter((r) => rs.some((x) => x !== r && x.date === r.date)).length;
-    return (dup ? `<div class="lk-alert warn">${icS('info')}<div>${dup} reports were sent for the same day. To cancel one out, edit it: untick everyone and set Guests to 0.</div></div>` : '')
+    return (wait ? card(a.type === 'submitReport' ? _lkReportBtn(g, a) : '') : '') + (dup ? `<div class="lk-alert warn">${icS('info')}<div>${dup} reports were sent for the same day. To cancel one out, edit it: untick everyone and set Guests to 0.</div></div>` : '')
       + rs.map((r) => _lkReportHtml(g, r)).join('')
       + (_lkCapOff('submitReport') ? '' : `<button type="button" class="btn btn-secondary btn-full" onclick="_lkAddReport('${esc(w.start)}')">${icS('plus')} Add report</button>`);
   }
-  const a = _lkGroupAct(g), s = (LINK.sentAt || {})[g.groupId];
-  // L5 CI-Q7: one card. "Sent…" (with Undo / Cancel) until the poll answers, then "Saved" + time; Edit comes with the report.
-  if (a && ['queued', 'pending', 'claimed', 'sent'].includes(a.status) && (a.type === 'submitReport' || a.type === 'editReport')) {
-    const me = (LINK.ldrs || []).find((x) => x.id === getMyLeaderId()), done = a.status === 'sent';
-    const at = done ? a.resultAt : s && new Date(s.at).toISOString();
-    return `<div class="card lk-sentc"><div class="lk-svc-t">${icS('check')} ${done ? 'Saved' : 'Sent…'}${at ? ' ' + esc(_lkTime(at)) : ''}</div><p class="lk-sub">By ${esc((me && me.fullName) || 'you')}.</p>${done ? '' : _lkReportBtn(g, a)}</div>`;
-  }
+  if (wait) return card(_lkReportBtn(g, a));
+  if (a && a.status === 'sent') return card('');
   const d = _lkReportDateFor(g.meets, w, _lkToday());
   if (d.state === 'later') return '<div class="card"><p class="lk-sub">This group has not met yet this week.</p></div>';
   if (d.state === 'old') return '<div class="card"><p class="lk-sub">No report for this week. It is more than 8 weeks ago.</p></div>';
@@ -15037,10 +15067,10 @@ function _lkWeekGo(step) {
   if (gp && g) gp.innerHTML = _lkGroupHtml(g);
 }
 function _lkGroupHtml(g) {
-  const a = _lkGroupAct(g);
+  const k = Math.max(0, Math.min(7, LINK.gwk || 0)), w = _lkWeeks(_lkToday())[k];
+  const a = _lkGroupAct(g, w);
   // L5 CI-Q7: in flight or saved = the one week card; the header keeps refused / unclear only.
   const line = a && !['queued', 'pending', 'claimed', 'sent'].includes(a.status) ? `<div class="rc-foot"><div class="lk-st ${_lkStatusTone(a)}">${_lkStatusHtml(a, _lkLastSeen())}</div></div>` : '';
-  const k = Math.max(0, Math.min(7, LINK.gwk || 0)), w = _lkWeeks(_lkToday())[k];
   const when = k === 0 ? 'This week' : k === 1 ? 'Last week' : k + ' weeks ago';
   // GAP-4: one tap to the newest week that still needs a report (and that can be sent from here).
   const gap = _lkWeeks(_lkToday()).findIndex((x) => !_lkWeekReports(g, x).length && _lkReportDateFor(g.meets, x, _lkToday()).state === 'ok');
@@ -15072,9 +15102,10 @@ function _lkRfListHtml(g) {
       <div class="lk-ri" role="checkbox" aria-checked="${on}" tabindex="0" onclick="_lkRfTick('${pid}')" onkeydown="if(event.key===' '||event.key==='Enter'){event.preventDefault();_lkRfTick('${pid}')}" ontouchstart="_lkSwS(event)" ontouchend="_lkSwE(event,this)">
       <span class="lk-box${on ? ' on' : ''}">${on ? icS('tick') : ''}</span><span class="lk-nm">${esc(r.fl)}${r.state === 'adding' ? '<small class="lk-addn">Added</small>' + _lkStatusHtml(r.change, _lkLastSeen()) : ''}</span>
       ${r.leader ? '<span class="lk-chip lead">Leader</span>' : ''}${rm ? `<button type="button" class="lk-more" aria-label="More options for ${esc(r.fl)}" onclick="event.stopPropagation();_lkRfMore('${pid}')">${icS('kebab')}</button>` : ''}</div></div>`;
-  }).join('') || `<p class="lk-sub lk-pad">${ok ? 'No members.' : progBar('Loading')}</p>`;
+  }).join('') || (v && v.err ? '' : `<p class="lk-sub lk-pad">${ok ? 'No members.' : progBar('Loading')}</p>`);
+  const failed = v && v.err ? `<div class="card"><p>${esc(v.err)}</p><button type="button" class="btn btn-secondary btn-sm" onclick="_lkMembersRetry('${esc(g.groupId)}')">Try again</button></div>` : '';
   const guest = f.mode === 'edit' && _lkRfRows(g).some((r) => r.state === 'adding' && f.ticks[r.personId]); // T19
-  return `<div class="lk-rl">${rows}</div>${guest ? `<div class="lk-alert warn">${icS('info')}<div>${esc('They are a guest on this report but will show up as selectable for the next report')}</div></div>` : ''}${canAdd ? `<button type="button" class="lk-addb" onclick="_lkMemPick('${esc(g.groupId)}')">${icS('plus')} Add student</button>` : ''}`;
+  return `<div class="lk-rl">${rows}</div>${failed}${guest ? `<div class="lk-alert warn">${icS('info')}<div>${esc('They are a guest on this report but will show up as selectable for the next report')}</div></div>` : ''}${canAdd ? `<button type="button" class="lk-addb" onclick="_lkMemPick('${esc(g.groupId)}')">${icS('plus')} Add student</button>` : ''}`;
 }
 function _lkRfBarText() {
   const f = LINK.rf, g = _lkGroup();
@@ -15197,8 +15228,8 @@ function _lkOpenGroup(id, quiet) {
   if (d && d.gid === id && !(LINK.rfd && LINK.rfd[key])) { (LINK.rfd || (LINK.rfd = {}))[key] = d.rf; _lkFormOpen('submit', d.rf.date); return; }
   if (_lkRfRestore(id)) { _lkPaintGroups(); return; } // L5 CI-B5
   _lkPaintGroups();
-  const g = _lkGroup(), a = g && _lkGroupAct(g), w = _lkWeeks(_lkToday())[0];
-  if (quiet || !g || _lkCapOff('submitReport') || (a && ['queued', 'pending', 'claimed'].includes(a.status)) || _lkWeekReports(g, w).length) return;
+  const g = _lkGroup(), w = _lkWeeks(_lkToday())[0];
+  if (quiet || !g || _lkCapOff('submitReport') || _lkOnWay(g, w) || _lkWeekReports(g, w).length) return;
   const dt = _lkReportDateFor(g.meets, w, _lkToday());
   if (dt.state === 'ok') _lkNewReport(dt.date);
 }
@@ -15210,7 +15241,15 @@ function _lkNewReport(date) { if (!getMyLeaderId()) { _lkIamPick(() => _lkNewRep
 function _lkAddReport(start) {
   const g = _lkGroup(), w = { start, end: _lkAddDays(start, 6) }, today = _lkToday();
   const d = g ? _lkReportDateFor(g.meets, w, today) : null;
-  const date = d && d.date ? d.date : today;
+  let date = d && d.date ? d.date : today;
+  // A date that already has a report (or one on its way) would open a dead form: the latest free day of that week instead.
+  const taken = (x) => !!(_lkReportOn(g, x) || _lkOnWay(g, { start: x, end: x }));
+  if (g && taken(date)) {
+    for (let i = 6; i >= 0; i--) {
+      const x = _lkAddDays(start, i);
+      if (x <= today && x >= _lkAddDays(today, -56) && !taken(x)) { date = x; break; }
+    }
+  }
   if (!getMyLeaderId()) { _lkIamPick(() => _lkAddReport(start)); return; }
   _lkFormOpen('submit', date);
   if (LINK.rf) { LINK.rf.add = true; _lkPaintGroups(); }
@@ -15323,10 +15362,11 @@ function _lkReportSend() {
 function _lkReportUndo() {
   const g = _lkGroup();
   if (!g) return;
-  const q = _lkQGet();
+  const q = _lkQGet(), w = _lkWeeks(_lkToday())[Math.max(0, Math.min(7, LINK.gwk || 0))];
   for (let i = q.length - 1; i >= 0; i--) {
     const it = q[i];
-    if (it.kind === 'action' && (it.type === 'submitReport' || it.type === 'editReport') && it.payload && it.payload.groupId === g.groupId) {
+    if (it.kind === 'action' && (it.type === 'submitReport' || it.type === 'editReport') && it.payload && it.payload.groupId === g.groupId
+      && it.payload.date >= w.start && it.payload.date <= w.end) {
       if (_lkTakeBack(it, { _g: g.groupId })) return;
       q.splice(i, 1); _lkQSet(q); break;
     }
@@ -15334,8 +15374,8 @@ function _lkReportUndo() {
   _lkRefreshView();
 }
 async function _lkReportCancel() {
-  const g = _lkGroup(), a = g && LINK.gres && LINK.gres[g.groupId];
-  if (!a || !a.id) return;
+  const g = _lkGroup(), a = g && _lkGroupAct(g, _lkWeeks(_lkToday())[Math.max(0, Math.min(7, LINK.gwk || 0))]); // the week on screen
+  if (!a || !a.id || !LINK.gres || LINK.gres[g.groupId] !== a) return;
   // Y2-2: one tap used to delete a just-sent report; ask first. It must still be the same pending report when answered.
   if (!(await _lkAsk('It has not reached Elvanto yet. Cancel it and lose the ticks and note?', 'Cancel report', 'Keep report', 'Cancel report?'))) return;
   const b = LINK.gres && LINK.gres[g.groupId];
@@ -15358,6 +15398,7 @@ async function _lkMembersLoad(gid, quiet) {
   if (S.page === 'link-groups' && LINK.gid === gid) _lkRfDraw();
   _lkYpDraw();
 }
+function _lkMembersRetry(gid) { delete LINK.gm[gid]; _lkRfDraw(); _lkMembersLoad(gid); }
 // ontoggle also fires when a repaint inserts an open <details>: only a real change loads (never a retry loop).
 // A type the newest console does not list (an older console) or reports off: no add / remove controls.
 function _lkMemOff(type) {
@@ -15524,7 +15565,15 @@ function _lkFlowGroups(rows, today, steps) {
       // Two Elvanto profiles with the same name in one step look identical: say so on both rows.
       const n = {}, k = (r) => String(r.name || '').trim().toLowerCase();
       s.rows.forEach((r) => { n[k(r)] = (n[k(r)] || 0) + 1; });
-      s.rows.forEach((r) => { r.sameName = n[k(r)] > 1; });
+      s.rows.forEach((r) => {
+        r.sameName = n[k(r)] > 1;
+        if (!r.sameName) return;
+        // one thing already loaded that tells them apart: grade, else due date, else visits
+        const twins = s.rows.filter((x) => k(x) === k(r));
+        const fact = [['grade', (v) => (v ? _gradeWord() + ' ' + v : 'No grade')], ['due', (v) => (v ? 'Due ' + _lkDay(v) : 'No due date')],
+          ['serviceVisits', (v) => (typeof v === 'number' ? 'Visits ' + v : 'Visits unknown')]].find(([key]) => new Set(twins.map((x) => x[key] ?? '')).size > 1);
+        r.sameFact = fact ? fact[1](r[fact[0]]) : '';
+      });
     });
   });
   return out.sort((a, b) => String(a.flowName || '').localeCompare(String(b.flowName || '')) || String(a.flowId).localeCompare(String(b.flowId)));
@@ -15822,7 +15871,11 @@ function _lkFlowRowHtml(r, today, boss) {
   const st = hold ? '<span class="lk-st grey">Done, updating</span>'
     : needs ? '<span class="lk-st bad lk-st-s">Needs admin</span>' // the full reason lives in the Needs admin panel and the step sheet
     : a ? `<span class="lk-st ${_lkStatusTone(a)}">${_lkStatusHtml(a, _lkLastSeen())}${a.type === 'removeFromFlowStep' && a.status === 'sent' && a.note === 'failed' ? ' · note not saved' : ''}</span>` : '';
-  return `<div class="li lk-row${r.dnc ? ' lk-dnc' : ''}${hold ? ' lk-hold' : ''}" role="button" onclick="_lkOpenStep('${rid}')">${_busGradeChip(r.grade, r.gender)}${tick}<div class="lk-grow"><div class="lk-nm">${r.dnc ? `<span class="lk-nt">${esc(r.name)}</span>` : esc(r.name)} ${dncChip(r)}${r.sameName ? ' <span class="lk-od" style="color:var(--ca-muted);background:var(--ca-chip);white-space:nowrap">same name as another row</span>' : ''}</div><div class="lk-l2"><span class="lk-l2a">${meta}</span>${st}</div></div>${btn}${icS('chevr')}</div>`;
+  return `<div class="li lk-row${r.dnc ? ' lk-dnc' : ''}${hold ? ' lk-hold' : ''}" role="button" onclick="_lkOpenStep('${rid}')">${_busGradeChip(r.grade, r.gender)}${tick}<div class="lk-grow"><div class="lk-nm">${r.dnc ? `<span class="lk-nt">${esc(r.name)}</span>` : esc(r.name)} ${dncChip(r)}</div>${_lkSameTag(r)}<div class="lk-l2"><span class="lk-l2a">${meta}</span>${st}</div></div>${btn}${icS('chevr')}</div>`;
+}
+// Two people of one name in a step: said on its own line, with what differs (2 Jan 2027).
+function _lkSameTag(r) {
+  return r.sameName ? `<div><span class="lk-od" style="color:var(--ca-muted);background:var(--ca-chip);white-space:normal">same name as another row${r.sameFact ? ' · ' + esc(r.sameFact) : ''}</span></div>` : '';
 }
 // Each step is a collapsed .drop (toggled in the DOM, so a refresh keeps the open ones via LINK.fOpen).
 function _lkFlowsHtml() {
@@ -15877,25 +15930,29 @@ function _lkHomeFlowsHtml() {
     // 14 Nov 2026: a tap opens that student's Complete screen (the step sheet), not a new text message.
     `<div class="hs-r${r.dnc ? ' lk-dnc' : ''}" role="button" tabindex="0" onclick="_lkOpenStep('${esc(r.rowId)}')"><span class="g">${esc(r.name)} <small>${r.grade ? `Gr ${esc(r.grade)} · ` : ''}${esc(r.stepName)}${r.due && r.due < today && !_lkConsentWait(r) ? ' · <span class="lk-late">Overdue</span>' : ''}</small> ${dncChip(r)}</span>${icS('chevr')}</div>`).join('') + '</div>';
 }
-// 18 Nov 2026: a leader's group on its meeting day, from its start time until its report is in ("report due"), then
-// "Sent by <name> <time>" for the rest of that day. A tap opens the group's report (or its sent view).
+// 18 Nov 2026: a leader's group from its start time on meeting day until its report is in ("report due", kept past
+// midnight until the next meeting day), "Waiting to send" while it is on its way, then "Sent by <name> <time>" for the
+// rest of the meeting day. A tap opens the group's report (or its sent view).
 function _lkMeetsMin(meets) {
   const m = /(\d{1,2})(?::(\d{2}))?\s*([ap])m/i.exec(String(meets || ''));
-  return m ? ((Number(m[1]) % 12) + (/p/i.test(m[3]) ? 12 : 0)) * 60 + Number(m[2] || 0) : 0;
+  return m ? ((Number(m[1]) % 12) + (/p/i.test(m[3]) ? 12 : 0)) * 60 + Number(m[2] || 0) : null;
 }
 function _lkHomeLgHtml() {
   if (!_linkOn('lifegroupReport') || !getMyLeaderId() || !LINK.groups) return '';
-  const now = Date.now(), today = _siteDay(now), hm = _siteHHMM(now), w = _lkWeeks(today)[0];
-  const nowMin = Number(hm.slice(0, 2)) * 60 + Number(hm.slice(3));
+  const now = Date.now(), today = _siteDay(now);
   return LINK.groups.filter((g) => g.mine).map((g) => {
-    const d = _lkReportDateFor(g.meets, w, today);
-    if (d.state !== 'ok' || d.date !== today || nowMin < _lkMeetsMin(g.meets)) return '';
-    const r = _lkWeekReport(g, w), a = _lkGroupAct(g), open = !!a && ['queued', 'pending', 'claimed'].includes(a.status), s = (LINK.sentAt || {})[g.groupId];
+    const d = _lkMetOn(g, now);
+    if (!d) return '';
+    const start = _lkWeekStart(d), w = { start, end: _lkAddDays(start, 6) };
+    const r = _lkWeekReport(g, w), a = _lkOnWay(g, w), wait = !!a && a.status !== 'sent', sent = !wait && !!(r || a);
+    if (sent && d !== today) return '';
     const me = (LINK.ldrs || []).find((x) => x.id === getMyLeaderId());
-    const by = (r && r.by) || (open && me && me.fullName) || '', at = r && r.at ? _lkTime(r.at) : open && s ? _lkTime(new Date(s.at).toISOString()) : '';
-    const sent = !!r || open;
-    return `<div class="li lk-row lk-a lk-hlg${sent ? ' done' : ''}" role="button" tabindex="0" onclick="_lgremOpen('${esc(g.groupId)}')"><div class="lk-grow"><div class="lk-nm">${esc(lgDisplayName(g.name))}${sent ? '' : ' — report due'}</div>
-      <div class="lk-d">${sent ? icS('check') + ' Sent' + (by ? ' by ' + esc(by) : '') + (at ? ' ' + esc(at) : '') : 'Started ' + esc(g.meets) + ' · tap to fill in'}</div></div>${icS('chevr')}</div>`;
+    const by = (r && r.by) || (a && me && me.fullName) || '', at = (r && r.at) || (a && a.resultAt);
+    const sub = wait ? esc(a.late ? _lkStatusText(a) : 'Waiting to send')
+      : sent ? icS('check') + ' Sent' + (by ? ' by ' + esc(by) : '') + (at ? ' ' + esc(_lkTime(at)) : '')
+        : (d === today ? 'Started ' + esc(g.meets) : esc(_lkDay(d))) + ' · tap to fill in';
+    return `<div class="li lk-row lk-a lk-hlg${sent ? ' done' : ''}" role="button" tabindex="0" ${d === today ? `onclick="_lgremOpen('${esc(g.groupId)}')"` : `onclick="_lgremOpen('${esc(g.groupId)}',${_icJs(d)})"`}><div class="lk-grow"><div class="lk-nm">${esc(lgDisplayName(g.name))}${sent || wait ? '' : ' — report due'}</div>
+      <div class="lk-d">${sub}</div></div>${icS('chevr')}</div>`;
   }).join('');
 }
 function _lkHomeDraw() {
@@ -16000,7 +16057,7 @@ function _lkStepHtml() {
       <div class="lk-d lk-right" id="lk-fs-n">${_lkStepCount(f)}</div></div>
     <label class="lk-chk"><input type="checkbox"${f.priv ? ' checked' : ''} onchange="LINK.fs.priv=this.checked"> Private?</label>` : '';
   const rm = _lkCanRemove(r) ? `<button type="button" class="btn btn-ghost btn-full bus-danger" onclick="_lkRemoveAsk()">Remove from this step</button>` : '';
-  return `<div class="mo-title">${esc(r.name)} ${_busGradeChip(r.grade, r.gender)}</div><p class="lk-sub">${esc(r.stepName)}${r.due ? ' · ' + _lkFlowDue(r, today) : ''}${typeof r.serviceVisits === 'number' ? ' · ' + r.serviceVisits + (r.serviceVisits === 1 ? ' visit' : ' visits') : ''}</p>
+  return `<div class="mo-title">${esc(r.name)} ${_busGradeChip(r.grade, r.gender)}</div>${_lkSameTag(r)}<p class="lk-sub">${esc(r.stepName)}${r.due ? ' · ' + _lkFlowDue(r, today) : ''}${typeof r.serviceVisits === 'number' ? ' · ' + r.serviceVisits + (r.serviceVisits === 1 ? ' visit' : ' visits') : ''}</p>
     ${text}${hub}${blocked}${assign}${done}${rm}`;
 }
 // The remove confirm (in the same sheet): an optional note goes to the person's Elvanto notes.
@@ -19675,13 +19732,13 @@ function _busCarWarns(rv, riders) {
   if (rv.noLog) out.push('No log');
   return out;
 }
-function _busKChip(r, suburbs) {
+function _busKChip(r, suburbs, full) {
   const g = r.gender === 'female' ? ' F' : r.gender === 'male' ? ' M' : '';
   const sub = suburbs && r.address ? `<span class="bus-ksub">${esc(_busSuburb(r.address))}</span>` : '';
-  return `<button type="button" class="bus-kchip${g}${suburbs ? ' sub' : ''}" aria-label="${esc('Move ' + r.name)}" onclick="busChipTap('${r.id}')">${esc(_busShortName(r.name))}${r.grade ? ` <small>Y${esc(String(r.grade))}</small>` : ''}${sub}</button>`;
+  return `<button type="button" class="bus-kchip${g}${suburbs ? ' sub' : ''}" aria-label="${esc('Move ' + r.name)}" onclick="busChipTap('${r.id}')">${esc(full ? r.name : _busShortName(r.name))}${r.grade ? ` <small>Y${esc(String(r.grade))}</small>` : ''}${sub}</button>`;
 }
-function _busBlockHtml(v, rv, riders, suburbs) {
-  const chips = _busChipOrder(riders).map((r) => _busKChip(r, suburbs)).join('');
+function _busBlockHtml(v, rv, riders, suburbs, twins) {
+  const chips = _busChipOrder(riders).map((r) => _busKChip(r, suburbs, !!twins && twins.has(r.id))).join('');
   const warns = rv ? _busCarWarns(rv, riders).map((w) => `<span class="bus-wchip">${icS('alert')}${esc(w)}</span>`).join('') : '';
   const wrow = warns ? `<div class="bus-wrow">${warns}</div>` : '';
   if (!rv) return `<div class="veh-card bus-blk need"><div class="veh-top"><div class="veh-name">Needs a car</div><span class="bus-n">${riders.length}</span></div><div class="bus-kchips">${chips}</div></div>`;
@@ -19699,7 +19756,11 @@ function _busBoardHtml() {
   const riders = v.riders || [];
   const cars = (v.vehicles || []).filter((rv) => rv.running && (v.busCharter || rv.kind !== 'bus'));
   const need = riders.filter((r) => !r.runVehicleId || !cars.some((rv) => rv.id === r.runVehicleId));
-  const blocks = (need.length ? _busBlockHtml(null, null, need, suburbs) : '') + cars.map((rv) => _busBlockHtml(v, rv, riders.filter((r) => r.runVehicleId === rv.id), suburbs)).join('');
+  // Two students whose chips would read the same (first name, surname initial, grade, gender) show the full surname.
+  const same = (r) => [_busShortName(r.name).toLowerCase(), r.grade, r.gender].join('|'), seen = {};
+  riders.forEach((r) => { seen[same(r)] = (seen[same(r)] || 0) + 1; });
+  const twins = new Set(riders.filter((r) => seen[same(r)] > 1).map((r) => r.id));
+  const blocks = (need.length ? _busBlockHtml(null, null, need, suburbs, twins) : '') + cars.map((rv) => _busBlockHtml(v, rv, riders.filter((r) => r.runVehicleId === rv.id), suburbs, twins)).join('');
   return `${_busSummaryHtml(v)}${v.run.readOnly ? '' : _busSearchBoxHtml()}<div class="bus-board">${blocks}</div>${v.run.readOnly ? '' : `<button type="button" class="btn btn-secondary btn-full" onclick="busCarSheet()">${icS('plus')} Add a car</button>`}${_busBarHtml(v)}`;
 }
 // BB-6: tapping a chip opens the move tray: one button per running car, a full car greyed, "Needs a car" last. Ids only go through onclick.
@@ -19714,7 +19775,7 @@ function busChipTap(riderId) {
   }).join('');
   const where = r.address ? ` (${esc(_busSuburb(r.address))})` : '';
   const off = r.droppedAt ? '' : `<button type="button" class="li bus-move" onclick="busNotComing('${riderId}', this)"><span class="li-body">Not coming tonight</span></button>`;
-  modal(`<div class="mo-title">Move ${esc(_busShortName(r.name))}${where} to:</div>${rows}
+  modal(`<div class="mo-title">Move ${esc(r.name)}${where} to:</div>${rows}
     ${r.runVehicleId ? `<button type="button" class="li bus-move" onclick="busMove('${riderId}',null)"><span class="li-body">Needs a car</span></button>` : ''}${off}
     <div class="mo-actions"><button type="button" class="btn btn-secondary" onclick="closeModal()">Cancel</button></div>`);
 }

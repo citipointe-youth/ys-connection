@@ -1141,7 +1141,7 @@ describe('D5 lifegroups and flows', () => {
     expect(Object.keys(g).sort()).toEqual(['defaultDate', 'gender', 'grade', 'groupId', 'history', 'lastReport', 'meets', 'members',
       'name', 'openAction', 'thisWeek']);
     expect(g).toMatchObject({ defaultDate: '2026-10-13', thisWeek: 'reported', lastReport: { reportId: R1, editable: true },
-      openAction: { id: open.id, type: 'submitReport', status: 'pending', reason: null } });
+      openAction: { id: open.id, type: 'submitReport', status: 'pending', reason: null, date: '2026-10-15' } }); // the app matches the report to the week on screen
     expect(JSON.stringify(g.lastReport)).not.toMatch(/note/i);
   });
 

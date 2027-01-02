@@ -93,7 +93,7 @@ describe('T14 the one search box finds leaders and students', () => {
     const src = extractFn(loadIndexHtml(), 'renderConnectView');
     expect(src).not.toContain('students connected');
     expect(src).not.toContain('class="ph-sub"');
-    expect(src.match(/class="stat stat-sm"/g)).toHaveLength(3);
+    expect(src.match(/class="stat stat-sm"/g)).toHaveLength(2); // 2 Jan 2027: "Pending" repeated "Students not Connected"
     expect(src).toContain('class="card drop su-card" id="connect-unalloc"');
   });
 });

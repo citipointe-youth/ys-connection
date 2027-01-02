@@ -13,25 +13,25 @@ const PRE = `var S = { user: { role: 'leader' }, page: 'link-groups' };
   function _lkCapOff() { return false; } function _lkFirstLast(n) { return n; } function _lkSay(a) { return a; }
   function _lkStatusText(a) { return 'Refused: ' + a.reason; }
   function _lkReportDateFor() { return { state: 'ok', date: '2026-12-04' }; }`;
-const f = loadFns(['_lkReports', '_lkReportOn', '_lkWeekReports', '_lkGroupAct', '_lkReportBtn', '_lkWeekBodyHtml', '_lkReportHtml', '_lkRfRestore'], PRE,
+const f = loadFns(['_lkReports', '_lkReportOn', '_lkWeekReports', '_lkAddDays', '_lkGroupAct', '_lkReportBtn', '_lkWeekBodyHtml', '_lkReportHtml', '_lkRfRestore'], PRE,
   ['_lkWeekBodyHtml', '_lkRfRestore', '_lkReportOn', 'setQ', 'LINK']);
 const text = (h: string) => h.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
 const W = { start: '2026-11-30', end: '2026-12-06' };
 const G = (x: any = {}) => ({ groupId: 'G1', name: 'Grade 9 Guys', meets: 'Friday', members: [], history: [], lastReport: null, openAction: null, ...x });
 
 describe('L5 T16 CI-Q7 one card after Send', () => {
-  it('Sent… with Undo while queued, then Saved + time from the poll result', () => {
+  it('Waiting to send with Undo while queued, then Saved + time from the poll result', () => {
     f.LINK.sentAt.G1 = { at: Date.parse('2026-12-04T09:00:00Z'), by: 'L1', date: '2026-12-04' };
-    f.setQ([{ kind: 'action', id: 'a1', type: 'submitReport', payload: { groupId: 'G1' } }]);
+    f.setQ([{ kind: 'action', id: 'a1', type: 'submitReport', payload: { groupId: 'G1', date: '2026-12-04' } }]);
     const sent = text(f._lkWeekBodyHtml(G(), W));
-    expect(sent).toContain('Sent…');
+    expect(sent).toContain('Waiting to send');
     expect(sent).toContain('Undo');
     expect(sent).not.toContain('Edit appears');
     f.setQ([]);
-    f.LINK.gres.G1 = { id: 'a1', type: 'submitReport', status: 'sent', resultAt: '2026-12-04T09:01:00Z' };
+    f.LINK.gres.G1 = { id: 'a1', type: 'submitReport', status: 'sent', date: '2026-12-04', resultAt: '2026-12-04T09:01:00Z' };
     const saved = text(f._lkWeekBodyHtml(G(), W));
     expect(saved).toContain('Saved T(2026-12-04T09:01:00Z)');
-    expect(saved).not.toContain('Sent…');
+    expect(saved).not.toContain('Waiting to send');
   });
   it('once the report loads, the same card says Saved and carries Edit', () => {
     delete f.LINK.gres.G1;

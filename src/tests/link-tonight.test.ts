@@ -73,6 +73,13 @@ describe('GET /link/tonight', () => {
     expect(t.checkins.problems.length).toBe(50);
     expect(t.checkins.more).toBe(10);
   });
+  it('counts every waiting row, late or not', async () => {
+    const h = await setup();
+    await h.add(SAMPLE, 'pending'); await h.add(CASEY, 'claimed'); await h.add(CASEY, 'sent');
+    const t = await h.svc.tonight(who('admin'));
+    expect(t.checkins).toMatchObject({ n: 3, waiting: 2, problems: [] });
+    expect(t.reports.waiting).toBe(0);
+  });
   it('a pending row is a problem only after 15 minutes', async () => {
     const h = await setup();
     const id = await h.add(SAMPLE, 'pending');

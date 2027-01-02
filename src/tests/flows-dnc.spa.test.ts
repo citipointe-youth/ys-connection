@@ -24,6 +24,7 @@ const PRELUDE = `
   function _lkQGet() { return QUEUE.slice(); }
   function getMyLeaderId() { return null; } function _lkMyName() { return ''; } function _lkIamPick() {}
   function _lkBoss() { return ROLE === 'admin' || ROLE === 'oversight'; }
+  function _gradeWord() { return 'Grade'; }
   function _juniorMin() { return 7; } function gradeBands() { return { junior: [7, 8, 9], senior: [10, 11, 12] }; }
   function _lkToday() { return '2026-10-15'; }
   function _lkFlowDue() { return ''; }

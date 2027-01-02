@@ -12,10 +12,10 @@ const FNS = ['esc', 'progBar', '_nyModeOf', '_nyMode', '_nyOn', '_linkModeOf', '
   '_lkLeadersView', '_lkLeaderState', '_lkTickedCount', '_lkLeadersHtml', '_lkLeadersFoot', '_lkLeadersDraw',
   '_lkTickLeader', '_lkTickAll', '_lkLeadersSubmit', '_lkOpenLeaders', '_lkTickStop', '_lkStatusHtml',
   '_lkSwitchGuard', '_lkSwitchLeader', '_lkIamPick', '_lkIamListHtml', '_lkIamFilter', '_lkLoadLeaders', '_lkIamUse', '_lkMyName', '_lkAddDays',
-  '_lkLastReportLabel', '_lkAddReport', '_lkCatFilter', '_lkCat', '_lkTint', '_lkWeekStart', '_lkWeeks', '_lkReports', '_lkReportOn', '_lkWeekReports', '_lkWeekReport', '_lkReportDateFor', '_lkReportHtml', '_lkWeekBodyHtml', '_lkWeekGo', '_lkGroup', '_lkGroupAct', '_lkGroupsHtml', '_lkGroupHtml', '_lkNoteCount', '_lkStepCount',
+  '_lkLastReportLabel', '_lkAddReport', '_lkCatFilter', '_lkCat', '_lkTint', '_lkWeekStart', '_lkWeeks', '_lkReports', '_lkReportOn', '_lkWeekReports', '_lkWeekReport', '_lkReportDateFor', '_lkReportHtml', '_lkWeekBodyHtml', '_lkWeekGo', '_lkGroup', '_lkGroupAct', '_lkGroupsHtml', '_lkOwed', '_lkMetOn', '_lkOnWay',  '_lkGroupHtml', '_lkNoteCount', '_lkStepCount',
   '_lkFormHtml', '_lkFirstLast', '_lkRfRows', '_lkRfListHtml', '_lkRfBarText', '_lkRfDraw', '_lkRfGuestStep', '_lkRfWeek', '_lkSwS', '_lkSwE', '_lkRfMore', '_lkRfRemove', '_lkPaintGroups', '_lkOpenGroup', '_lkGroupsBack', '_lkNewReport', '_lkEditReport', '_lkFormOpen',
   '_lkRfDate', '_lkRfDnm', '_lkRfTick', '_lkRfSvc', '_lkRfNote', '_lkReportSend', '_lkReportUndo', '_lkReportCancel', '_lkDraftKey', '_lkDraftGet', '_lkDraftDrop',
-  '_lkWho', '_lkCatStep', '_lkCatHtml', '_lkNotInElv', '_lkNotInElvHtml', '_lkAdmins', '_lkTapToast', '_lkToastExpire', '_lkToastDraw', '_lkToastUndo', '_lkSvcDay', '_lkNotToday', '_lkDayCheck', '_lkNoTonight', '_lkTakeServices', '_lkLoadPeople', '_lkPickService', '_lkPickHtml', '_lkPickFoot',   '_lkToday', '_lkFlowRow', '_lkFlowAct', '_lkFlowGroups', '_lkFirstName', '_lkSmsHref', '_lkTextHref', '_smsGreeting', '_lkMyFlowRows', '_lkFlowDue', '_lkFlowRowHtml', '_lkFlowDrop', '_lkFlowsHtml', '_lkHomeFlowsHtml', '_lkCanComplete', '_lkHubOwned', '_lkReassign', '_lkFits', '_lkPickList', '_lkAdmins', '_lkReassignElv', '_lkPicked', '_lkOffers', '_lkAssignSave', '_lkRevLine', '_busGradeChip', 'fmtPhone', '_drop', 'helpTip', '_lkStepHtml', '_lkOpenStep', '_lkStepDraw', '_lkStepNote', '_lkComplete', '_lkStepSend',
+  '_lkWho', '_lkCatStep', '_lkCatHtml', '_lkNotInElv', '_lkNotInElvHtml', '_lkAdmins', '_lkTapToast', '_lkToastExpire', '_lkToastDraw', '_lkToastUndo', '_lkSvcDay', '_lkNotToday', '_lkDayCheck', '_lkNoTonight', '_lkTakeServices', '_lkLoadPeople', '_lkPickService', '_lkPickHtml', '_lkPickFoot',   '_lkToday', '_lkFlowRow', '_lkFlowAct', '_lkFlowGroups', '_lkFirstName', '_lkSmsHref', '_lkTextHref', '_smsGreeting', '_lkMyFlowRows', '_lkFlowDue', '_lkFlowRowHtml', '_lkSameTag', '_lkFlowDrop', '_lkFlowsHtml', '_lkHomeFlowsHtml', '_lkCanComplete', '_lkHubOwned', '_lkReassign', '_lkFits', '_lkPickList', '_lkAdmins', '_lkReassignElv', '_lkPicked', '_lkOffers', '_lkAssignSave', '_lkRevLine', '_busGradeChip', 'fmtPhone', '_drop', 'helpTip', '_lkStepHtml', '_lkOpenStep', '_lkStepDraw', '_lkStepNote', '_lkComplete', '_lkStepSend',
   '_lkStepUndo', '_lkStepCancel', '_lkPaintFlows', '_lkStepActions', 'lgDisplayName', '_lkWord',
   'renderLink', '_lkTickStart', '_lkStatusLoad', '_lkLoadGroups', '_lkHomeFlows', '_lkHomeDraw', '_lkHomeLgHtml', '_lkHomeLgLoad', '_lkMeetsMin', '_lkLoadFlows', '_lkAdmFresh', '_lkLastFriday', '_lkAt', '_lkLogWho', '_lkLogRowHtml', '_lkLogFile', '_lkLogAoa',
   '_lkLogExport', '_lkEvents', '_lkVerb', '_lkUmNote', '_lkRcHtml', '_lkRcDone', '_lkRcType', '_lkAdmStatusHtml', '_lkAdmSavesHtml', '_lkUcLeft', '_lkStatusLine', '_lkDayTime', '_lkAge', '_lkAdmMatchHtml', '_lkLinkSel', '_lkLinkBoxHtml', '_lkAdmCreate', '_lkSkipText', '_lkAdmLoadRoster', '_lkAdmDraw', '_lkAdmLogListHtml', '_lkAdmLogHtml', '_lkAdminHtml', 'renderLinkAdmin', '_lkAdmLoadLog', '_lkAdmLoadActs',
@@ -514,8 +514,9 @@ describe('F1.2 queue', () => {
     let release!: () => void;
     const h = makeEnv({ post: () => new Promise((r) => { release = () => r({ results: [] }); }) });
     h.get().LINK.gid = P(9);
+    h.get().LINK.today = '2026-10-16';
     h.get().LINK.groups = [{ groupId: P(9), name: 'G', meets: '', members: [], thisWeek: 'none', lastReport: null, openAction: null }];
-    h.fns._lkQSet([{ v: 1, kind: 'action', id: P(70), type: 'submitReport', payload: { groupId: P(9) }, note: null, leaderId: P(5) },
+    h.fns._lkQSet([{ v: 1, kind: 'action', id: P(70), type: 'submitReport', payload: { groupId: P(9), date: '2026-10-13' }, note: null, leaderId: P(5) },
       { v: 1, kind: 'action', id: P(71), type: 'completeStep', payload: { rowId: P(8) }, note: null, leaderId: P(5), _f: P(8) }]);
     const f = h.fns._lkFlush();
     h.fns._lkReportUndo();
@@ -1478,7 +1479,7 @@ describe('F2 lifegroup report', () => {
     expect(q[0].payload).toEqual({ groupId: G(1), date: '2026-10-13', didNotMeet: false, attendees: [P(61)], guests: 99, notesPrivate: false, serviceTimeId: P(50) });
     expect(h.get().LINK.rf).toBeNull();
     expect(h.fns._lkGroupAct(h.get().LINK.groups[0]).status).toBe('queued');
-    expect(strip(h.fns._lkGroupHtml(h.get().LINK.groups[0]))).toContain('Sent…'); // L5 CI-Q7: one card
+    expect(strip(h.fns._lkGroupHtml(h.get().LINK.groups[0]))).toContain('Waiting to send'); // L5 CI-Q7: one card; 2 Jan 2027: not "Sent" until it is
     h.fns._lkReportUndo();
     expect(h.fns._lkQGet()).toEqual([]);
     // a blank note is sent as null; "No service" as null
@@ -1520,11 +1521,11 @@ describe('F2 lifegroup report', () => {
     const reply = (outcome: string, extra: any = {}) => (_p: string, b: any) =>
       Promise.resolve({ results: [{ id: b.items[0].id, kind: b.items[0].kind, outcome, ...extra }] });
     const h = setup('L1', {}, reply('refused', { code: 'BAD_REQUEST', reason: 'report-exists', message: 'x' }));
-    h.fns._lkQSet([{ kind: 'action', id: P(70), type: 'submitReport', payload: { groupId: G(1) }, note: null, leaderId: 'L1' }]);
+    h.fns._lkQSet([{ kind: 'action', id: P(70), type: 'submitReport', payload: { groupId: G(1), date: '2026-10-13' }, note: null, leaderId: 'L1' }]);
     await h.fns._lkFlush();
     expect(strip(h.fns._lkGroupsHtml())).toContain("There's already a report for that date. Edit it.");
     const k = setup('L1', {}, reply('saved', { action: { id: P(71), type: 'submitReport', status: 'pending', reason: null } }));
-    k.fns._lkQSet([{ kind: 'action', id: P(71), type: 'submitReport', payload: { groupId: G(1) }, note: null, leaderId: 'L1' }]);
+    k.fns._lkQSet([{ kind: 'action', id: P(71), type: 'submitReport', payload: { groupId: G(1), date: '2026-10-13' }, note: null, leaderId: 'L1' }]);
     await k.fns._lkFlush();
     expect(k.fns._lkGroupHtml(k.get().LINK.groups[0])).toContain('_lkReportCancel()');
     k.answers.push(true); // Y2-2: Cancel report asks first
@@ -1606,8 +1607,8 @@ describe('F2 lifegroup report', () => {
     vi.setSystemTime(new Date('2026-10-13T09:00:00Z')); // Tue 19:00
     const due = h.fns._lkHomeLgHtml();
     expect(due).toContain('report due'); expect(due).toContain(`_lgremOpen('${G(1)}')`);
-    vi.setSystemTime(new Date('2026-10-14T00:00:00Z')); // Wed
-    expect(h.fns._lkHomeLgHtml()).toBe('');
+    vi.setSystemTime(new Date('2026-10-14T00:00:00Z')); // Wed: still owed, so it stays (2 Jan 2027)
+    expect(h.fns._lkHomeLgHtml()).toContain('report due'); expect(h.fns._lkHomeLgHtml()).toContain("2026-10-13");
     vi.setSystemTime(new Date('2026-10-13T09:00:00Z'));
     g.lastReport = { reportId: G(9), date: '2026-10-13', time: '6:30 PM', by: 'Cody Codeman', at: '2026-10-13T09:40:00Z', didNotMeet: false, attendees: [], guests: 0, editable: true, blocked: null }; g.history = [g.lastReport];
     const sent = h.fns._lkHomeLgHtml();
