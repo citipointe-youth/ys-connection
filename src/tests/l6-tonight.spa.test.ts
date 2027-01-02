@@ -4,7 +4,7 @@ import { extractFn, loadFns, loadIndexHtml } from './helpers/extract-fn';
 
 const HTML = loadIndexHtml();
 const f = loadFns(['_tnRows', '_tonightHtml'], `var esc = (s) => String(s).replace(/</g, '&lt;');`);
-const g = (n = 0, problems: unknown[] = [], more = 0) => ({ n, problems, more });
+const g = (n = 0, problems: unknown[] = [], more = 0, waiting = 0) => ({ n, waiting, problems, more });
 const view = (over: Record<string, unknown> = {}) => ({ checkins: g(5), reports: g(2), flows: g(1), ...over });
 const row = (name: string | null, reason: string | null = 'No reply') => ({ id: 'a', type: 'checkIn', status: 'unclear', name, reason, createdAt: '' });
 
@@ -30,6 +30,12 @@ describe('L6 Tonight', () => {
     expect(h).not.toContain('New people');
     expect(h.match(/class="tn-grp"/g)).toHaveLength(3);
     expect(h).toContain('&lt;b>x');
+  });
+  it('2 Jan 2027: not All in while something waits; nothing at all for an empty group', () => {
+    const h = f._tonightHtml(view({ reports: g(2, [], 0, 1), flows: g(0) }), null);
+    expect(h).toContain('Reports · 2<span>1 waiting</span>');
+    expect(h).toContain('Flow steps · 0<span></span>');
+    expect(h.match(/All in/g)).toHaveLength(1);
   });
   it('render() dispatches tonight; the load fetches both; a failure shows Try again', () => {
     expect(extractFn(HTML, 'render')).toContain("p==='tonight'");

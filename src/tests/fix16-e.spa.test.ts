@@ -11,10 +11,10 @@ const FNS = ['esc', 'progBar', '_nyModeOf', '_nyMode', '_nyOn', '_linkModeOf', '
   '_lkLeadersView', '_lkLeaderState', '_lkTickedCount', '_lkLeadersHtml', '_lkLeadersFoot', '_lkLeadersDraw',
   '_lkTickLeader', '_lkTickAll', '_lkLeadersSubmit', '_lkOpenLeaders', '_lkTickStop', '_lkStatusHtml',
   '_lkSwitchGuard', '_lkSwitchLeader', '_lkIamPick', '_lkIamListHtml', '_lkIamFilter', '_lkLoadLeaders', '_lkIamUse', '_lkMyName', '_lkAddDays',
-  '_lkLastReportLabel', '_lkAddReport', '_lkCatFilter', '_lkCat', '_lkTint', '_lkWeekStart', '_lkWeeks', '_lkReports', '_lkReportOn', '_lkWeekReports', '_lkWeekReport', '_lkReportDateFor', '_lkReportHtml', '_lkWeekBodyHtml', '_lkWeekGo', '_lkGroup', '_lkGroupAct', '_lkGroupsHtml', '_lkGroupHtml', '_lkNoteCount',
+  '_lkLastReportLabel', '_lkAddReport', '_lkCatFilter', '_lkCat', '_lkTint', '_lkWeekStart', '_lkWeeks', '_lkReports', '_lkReportOn', '_lkWeekReports', '_lkWeekReport', '_lkReportDateFor', '_lkReportHtml', '_lkWeekBodyHtml', '_lkWeekGo', '_lkGroup', '_lkGroupAct', '_lkGroupsHtml', '_lkOwed', '_lkMetOn', '_lkOnWay',  '_lkGroupHtml', '_lkNoteCount',
   '_lkFormHtml', '_lkFirstLast', '_lkRfRows', '_lkRfListHtml', '_lkRfBarText', '_lkRfDraw', '_lkRfGuestStep', '_lkRfWeek', '_lkSwS', '_lkSwE', '_lkRfMore', '_lkRfRemove', '_lkPaintGroups', '_lkOpenGroup', '_lkGroupsBack', '_lkNewReport', '_lkEditReport', '_lkFormOpen',
   '_lkRfDate', '_lkRfDnm', '_lkRfTick', '_lkRfSvc', '_lkRfNote', '_lkReportSend', '_lkReportUndo', '_lkReportCancel',
-  '_lkTapToast', '_lkToastExpire', '_lkToastDraw', '_lkToastUndo', '_lkSvcDay', '_lkNotToday', '_lkDayCheck', '_lkNoTonight', '_lkTakeServices', '_lkLoadPeople', '_lkPickService', '_lkPickHtml', '_lkPickFoot',   '_lkToday', '_lkFlowRow', '_lkFlowAct', '_lkFlowGroups', '_lkFirstName', '_lkSmsHref', '_lkTextHref', '_lkMyFlowRows', '_lkFlowDue', '_lkFlowRowHtml', '_lkFlowDrop', '_lkFlowsHtml', '_lkHomeFlowsHtml', '_lkCanComplete', '_lkHubOwned', '_lkReassign', '_lkFits', '_lkPickList', '_lkAdmins', '_lkReassignElv', '_lkPicked', '_lkAssignSave', '_lkRevLine', '_busGradeChip', 'fmtPhone', '_drop', 'helpTip', '_lkStepHtml', '_lkOpenStep', '_lkStepDraw', '_lkStepNote', '_lkComplete', '_lkStepSend',
+  '_lkTapToast', '_lkToastExpire', '_lkToastDraw', '_lkToastUndo', '_lkSvcDay', '_lkNotToday', '_lkDayCheck', '_lkNoTonight', '_lkTakeServices', '_lkLoadPeople', '_lkPickService', '_lkPickHtml', '_lkPickFoot',   '_lkToday', '_lkFlowRow', '_lkFlowAct', '_lkFlowGroups', '_lkFirstName', '_lkSmsHref', '_lkTextHref', '_lkMyFlowRows', '_lkFlowDue', '_lkFlowRowHtml', '_lkSameTag', '_lkFlowDrop', '_lkFlowsHtml', '_lkHomeFlowsHtml', '_lkCanComplete', '_lkHubOwned', '_lkReassign', '_lkFits', '_lkPickList', '_lkAdmins', '_lkReassignElv', '_lkPicked', '_lkAssignSave', '_lkRevLine', '_busGradeChip', 'fmtPhone', '_drop', 'helpTip', '_lkStepHtml', '_lkOpenStep', '_lkStepDraw', '_lkStepNote', '_lkComplete', '_lkStepSend',
   '_lkStepUndo', '_lkStepCancel', '_lkPaintFlows', '_lkStepActions', 'lgDisplayName', '_lkWord',
   'renderLink', '_lkTickStart', '_lkStatusLoad', '_lkLoadGroups', '_lkHomeFlows', '_lkHomeDraw', '_lkHomeLgHtml', '_lkHomeLgLoad', '_lkMeetsMin', '_lkLoadFlows', '_lkAdmFresh', '_lkLastFriday', '_lkAt', '_lkLogWho', '_lkLogRowHtml', '_lkLogFile', '_lkLogAoa',
   '_lkLogExport', '_lkEvents', '_lkVerb', '_lkAdmStatusHtml', '_lkAdmMatchHtml', '_lkLinkSel', '_lkLinkBoxHtml', '_lkAdmLogListHtml', '_lkAdmLogHtml', '_lkAdminHtml',
@@ -149,11 +149,11 @@ describe('F-02(b) Add student picker: one add per tap', () => {
 });
 
 describe('F-03 a date that already has a report blocks Send and offers Edit', () => {
-  it('Add report on a taken date: the block, an Edit button, Send disabled, nothing queued', () => {
+  it('Add report starts on a free day of that week; picking the taken date gives the block, an Edit button, Send disabled', () => {
     const h = setup();
     h.fns._lkAddReport('2026-10-12'); // the week of Tue 13 Oct, which has a report
-    const rf = h.get().LINK.rf;
-    expect(rf.date).toBe('2026-10-13');
+    expect(h.get().LINK.rf.date).toBe('2026-10-16'); // 2 Jan 2027: not the date that already has a report
+    h.fns._lkRfDate('2026-10-13');
     const form = h.fns._lkFormHtml();
     expect(strip(form)).toContain("There's already a report for that date. Edit it.");
     expect(strip(form)).not.toContain('You can still add another');
@@ -176,7 +176,7 @@ describe('F-03 a date that already has a report blocks Send and offers Edit', ()
       : p.startsWith('/link/actions?ids=' + id) ? Promise.resolve([{ id, type: 'submitReport', status: 'refused', reason: 'report-exists' }])
         : Promise.reject(new Error('no')) });
     const L = h.get().LINK;
-    L.gres = { [G(1)]: { id, type: 'submitReport', status: 'pending', reason: null } };
+    L.gres = { [G(1)]: { id, type: 'submitReport', status: 'pending', reason: null, date: '2026-10-13' } };
     expect(await h.fns._lkLoadGroups(true)).toBe(true);
     expect(L.gres[G(1)]).toMatchObject({ status: 'refused', reason: 'report-exists' });
     expect(strip(h.fns._lkGroupHtml(L.groups[0]))).toContain("There's already a report for that date. Edit it.");

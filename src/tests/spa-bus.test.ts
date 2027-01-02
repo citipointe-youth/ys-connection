@@ -1362,7 +1362,7 @@ describe('Board blocks (BB-4, BB-6, BB-7, BB-16)', () => {
       riders: [stu('r1', "D'Arcy Wells", { runVehicleId: 'rv1' }), stu('r2', 'Dummyton Wells', { runVehicleId: 'rv2' })] });
     f.busChipTap('r1');
     const m = f.__s().modal;
-    expect(m).toContain('Move D&#39;Arcy W (Mansfield) to:');
+    expect(m).toContain('Move D&#39;Arcy Wells (Mansfield) to:'); // 2 Jan 2027: the sheet always names them in full
     expect(m).toContain('YA Van'); expect(m).toContain('Full'); expect(m).toMatch(/disabled[^>]*onclick="busMove\('r1','rv2'\)"/);
     expect(m).not.toContain('Dummy Van'); expect(m).not.toContain('Frogs Van'); // off car and the car it is already in
     expect(m).toContain("busMove('r1',null)"); expect(m).toContain('Needs a car'); expect(m).toContain('Cancel');

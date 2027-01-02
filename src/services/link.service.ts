@@ -99,7 +99,7 @@ const ITEM_KINDS = ['action', 'cancel', 'undo', 'identity'] as const;
 
 export interface Device { id: string | null; label: string | null }
 /** `at` (CI-R5): when the row was stored, for the door's "Signed in tonight" time; absent on a row that has none. */
-export interface ActionView { id: string; type: ActionType; status: Status; reason: string | null; at?: string }
+export interface ActionView { id: string; type: ActionType; status: Status; reason: string | null; at?: string; date?: string } // date: a lifegroup report's
 export type ItemKind = 'action' | 'cancel' | 'undo' | 'identity';
 export type ItemOutcome = 'saved' | 'replay' | 'duplicate' | 'refused' | 'cancelled' | 'too-late' | 'logged';
 /** One item's result in a /link/batch reply (spec §9.1). */
@@ -266,7 +266,7 @@ export interface LinkService {
 
 export interface TonightRow { id: string; type: ActionType; status: Status; name: string | null; reason: string | null; createdAt: string }
 /** problems = refused, unclear, or still waiting (pending / claimed) after 15 minutes; at most 50, the rest counted in `more`. */
-export interface TonightGroup { n: number; problems: TonightRow[]; more: number }
+export interface TonightGroup { n: number; waiting: number; problems: TonightRow[]; more: number }
 export interface TonightView { checkins: TonightGroup; reports: TonightGroup; flows: TonightGroup }
 /** `seen` = why this person reads as a leader, from what YS holds: no grade, in a pushed Flows row, in a Lifegroup (as leader or member),
  *  the latest check-in in the pushed services window (null = none there; the console keeps the 182-day history), the People Category. */
@@ -1438,10 +1438,14 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
         // The last report (an app overlay included) leads the history; an edit replaces its own entry.
         const history = [...(last ? [last] : []), ...g.history.filter((h) => h.reportId !== last?.reportId).map(withBy)]
           .sort((a, b) => b.date.localeCompare(a.date)).slice(0, 8);
+        // The app shows a report only on the week it is dated, so the open row and the refusal carry that date.
+        const dated = (r: OutboxRow, v: ActionView): ActionView => ({ ...v, date: (r.payload as RP).date });
+        const mine = done.filter((r) => (r.payload as { groupId?: string }).groupId === g.groupId);
+        const refused = refusedLast(o, mine).lastRefused;
         return { groupId: g.groupId, name: g.name, grade: g.grade, gender: g.gender, meets: g.meets, members: g.members,
-          thisWeek: g.thisWeek, lastReport: last, history, defaultDate: lastMeetingDate(g.meets, c.today), openAction: o ? view(o) : null,
+          thisWeek: g.thisWeek, lastReport: last, history, defaultDate: lastMeetingDate(g.meets, c.today), openAction: o ? dated(o, view(o)) : null,
           ...(lid ? { mine: !!myPid && g.members.some((m) => m.leader && m.personId === myPid) } : {}),
-          ...refusedLast(o, done.filter((r) => (r.payload as { groupId?: string }).groupId === g.groupId)) };
+          ...(refused ? { lastRefused: dated(mine[0]!, refused) } : {}) };
       }) };
     },
 
@@ -1686,7 +1690,8 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
         const problems: TonightRow[] = [];
         for (const r of bad.slice(0, L6_CAP)) problems.push({ id: r.id, type: r.type, status: r.status, name: (await targetOf(c, r)).name,
           reason: r.reason, createdAt: r.createdAt });
-        return { n: rows.length, problems, more: Math.max(0, bad.length - L6_CAP) };
+        const waiting = rows.filter((r) => r.status === 'pending' || r.status === 'claimed').length;
+        return { n: rows.length, waiting, problems, more: Math.max(0, bad.length - L6_CAP) };
       };
       const [checkins, reports, flows] = await Promise.all([group(TONIGHT_TYPES.checkins), group(TONIGHT_TYPES.reports), group(TONIGHT_TYPES.flows)]);
       return { checkins, reports, flows };

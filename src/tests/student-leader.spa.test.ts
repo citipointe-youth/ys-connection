@@ -77,10 +77,10 @@ describe('U1 Home hero (shared builder, numbers from /trends and /lifegroups/sta
     expect(l).not.toContain("'/students'");
     expect(l).not.toContain("'/overview'");
   });
-  it('the hero escapes the name and draws a dash for a missing number', () => {
+  it('the hero leaves the name to the header and draws a dash for a missing number', () => {
     const g = loadFns(['_homeHeroHtml'], `var esc = (s) => String(s).replace(/</g, '&lt;'); var L = (k) => k; var _gradeWord = () => 'Gr'; var _gsBar = () => '<bar>';`);
     const h = g._homeHeroHtml({ displayName: '<b>x' }, 'g1012', { svcUniq: null, svcAvg: 4, grpUniq: 2, grpAvgWk: 3, pSvcTot: 0, pGrpTot: 0 }, true);
-    expect(h).toContain('&lt;b>x');
+    expect(h).not.toContain('b>x'); // neither raw nor escaped
     expect(h).toContain('>–<');
     expect(h).toContain("go('trends')");
   });

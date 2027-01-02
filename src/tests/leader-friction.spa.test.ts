@@ -28,7 +28,7 @@ function draftEnv(broken = false) {
     const navPush = () => {}; const _lkPaintGroups = () => { __t.paints++; }; const _lkGroup = () => (LINK.gid === __G.groupId ? __G : null);
     const _lkReports = () => []; const getMyLeaderId = () => 'L1'; const _lkReportOn = () => false; const _lkIamPick = () => {};
     const _lkPush = (it) => { __t.pushed.push(it); }; const _lkUuid = () => 'id-1'; const _lkQGet = () => []; const _lkSchedule = () => {};
-    const _lkCapOff = () => !!__t.capOff; const _lkGroupAct = () => __t.act || null; const _lkWeeks = () => [{ start: '2026-10-19', end: '2026-10-25' }]; const _lkToday = () => '2026-10-20';
+    const _lkCapOff = () => !!__t.capOff; const _lkGroupAct = () => __t.act || null; const _lkOnWay = () => __t.act || null; const _lkWeeks = () => [{ start: '2026-10-19', end: '2026-10-25' }]; const _lkToday = () => '2026-10-20';
     const _lkWeekReports = () => __t.reports || []; const _lkReportDateFor = () => ({ state: 'ok', date: '2026-10-19' }); const _lkNewReport = (d) => { __t.newRep = (__t.newRep || []).concat(d); };
     const _lkRfDraw = () => {}; const _lkMembersLoad = () => {}; const _lkRfRows = (g) => g.members;
     const _lkAdmFresh = () => ({}); const _lkAsk = async () => __t.ask; const _lkGroupsBack = () => { __t.back++; };
@@ -261,8 +261,8 @@ describe('Y5 leader wording', () => {
   // _lkBanner is checked by what it shows a leader (below): its admin-only line may name the consoles.
   const LEADER_FNS = ['renderLeaderHome', 'renderHome', 'renderStudentView', '_stuResultsHtml', 'renderPrayers', 'renderUpcomingBirthdays',
     'renderBus', 'renderNewYouth', 'renderConnect', 'renderConnectView', 'renderLink', 'renderLinkCheckin', 'renderLinkGroups', 'renderLinkFlows',
-    '_lkListHtml', '_lkDoneHtml', '_lkDoorWide', '_lkFine', '_lkListPaint', '_lkDoorRefocus', '_lkSearchHtml', '_lkResultPoll', '_lkWaitMap', '_lkCiWaiting', '_lkDoneRowsHtml', '_lkRowHtml', '_lkPickHtml', '_lkLeadersHtml', '_lkIamListHtml', '_lkGroupsHtml', '_lkReportHtml',
-    '_lkWeekBodyHtml', '_lkGroupHtml', '_lkGroupAct', '_lkWeekReports', '_lkReportDateFor', '_lkWeeks', '_lkMemberRows', '_lkMemOff', '_lkMembersLoad', '_lkFormHtml', '_lkFirstLast', '_lkRfRows', '_lkRfListHtml', '_lkRfBarText', '_lkRfDraw', '_lkRfGuestStep', '_lkRfWeek', '_lkSwS', '_lkSwE', '_lkRfMore', '_lkRfRemove', '_lkFfHtml', '_lkFqGet', '_lkFqHit', '_lkFlowRowHtml', '_lkFlowsHtml',
+    '_lkListHtml', '_lkDoneHtml', '_lkDoorWide', '_lkFine', '_lkListPaint', '_lkDoorRefocus', '_lkSearchHtml', '_lkResultPoll', '_lkWaitMap', '_lkCiWaiting', '_lkDoneRowsHtml', '_lkRowHtml', '_lkPickHtml', '_lkLeadersHtml', '_lkIamListHtml', '_lkGroupsHtml', '_lkOwed', '_lkMetOn', '_lkOnWay',  '_lkReportHtml',
+    '_lkWeekBodyHtml', '_lkGroupHtml', '_lkGroupAct', '_lkWeekReports', '_lkReportDateFor', '_lkWeeks', '_lkMemberRows', '_lkMemOff', '_lkMembersLoad', '_lkFormHtml', '_lkFirstLast', '_lkRfRows', '_lkRfListHtml', '_lkRfBarText', '_lkRfDraw', '_lkRfGuestStep', '_lkRfWeek', '_lkSwS', '_lkSwE', '_lkRfMore', '_lkRfRemove', '_lkFfHtml', '_lkFqGet', '_lkFqHit', '_lkFlowRowHtml', '_lkSameTag', '_lkFlowsHtml',
     '_lkHomeFlowsHtml', '_lkStepHtml', '_lkRemoveHtml', '_lkOfflineHtml', '_lkStatusText', '_lkStatusHtml', 'showChangeOwnPassword',
     'renderMustChangePassword', 'openMore', 'moreItems'];
   it('rule: no leader-page string contains "console"', () => {
