@@ -623,6 +623,7 @@
      "IMPORT_WRONG_TYPE": "later",
      "INTERNAL": "later",
      "INTERNAL_ERROR": "later",
+     "LINK_CONTRACT_MISMATCH": "later",
      "LINK_OFF": "now",
      "NEWP_MATCH_FAILED": "later",
      "NEWP_PICK_FAILED": "later",
