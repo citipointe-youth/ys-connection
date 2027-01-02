@@ -4390,7 +4390,7 @@ async function _csEdit(id, again) {
     if (!_stillSheet(h)) return ''; // closed meanwhile: never swap the student under another open profile
     if (_sS.sel) _stuPaneClose(); // the side pane holds the same fields, maybe for another student
     _sdStudent = s;
-    for (const l of [_sS.students, _sS.mine, Cache.getStale('/students')]) for (const x of Array.isArray(l) ? l : []) if (x && x.id === id) { x.mobile = s.mobile; x.parentPhone = s.parentPhone; }
+    _peList(s);
     const ok = pe && pe.allowed && pe.elvantoId && !s.dnc;
     return `${dncBanner(s)}<div id="cs-edit">${ok || s.dnc ? '' : '<p class="lk-sub">This number can only be changed in Elvanto.</p>'}${_sdPhonesHtml(s)}</div>`;
   }, { narrow: true, gone: "This student isn't available to you." });
@@ -7798,46 +7798,58 @@ function _peDraw() {
   const s = _sdStudent;
   if (s) ['mobile', 'parentPhone'].forEach((f) => { const el = document.getElementById('pe-st-' + f); if (el) el.innerHTML = _peSlotHtml(s, f); });
 }
+// The list copies take the numbers just read, so Call/text never dials an old one.
+function _peList(s) {
+  for (const l of [_sS.students, _sS.mine, Cache.getStale('/students')]) for (const x of Array.isArray(l) ? l : []) if (x && x.id === s.id) { x.mobile = s.mobile; x.parentPhone = s.parentPhone; }
+}
+// Sent or cancelled: nothing typed is left in the popup, so closing it asks nothing. (The profile sheet may hold other typing.)
+function _peClean() { const r = document.getElementById('modal-root'); if (r && document.getElementById('cs-edit')) r._typed = false; }
+// Not sent. With its popup closed, or another student's edit open, a toast says so.
+function _peBad(P, msg) {
+  P.state = 'bad'; P.msg = msg || '';
+  if (_PE === P) _peDraw();
+  if ((_PE !== P || !document.getElementById('pe-st-' + P.field)) && S.user && S.user.id === P.uid) toast(`The new number for ${P.nm} was not sent.`, 4000);
+}
 function _peOpen(field) {
   const s = _sdStudent, pe = s && s.phoneEdit;
   if (!pe || !pe.allowed || !pe.elvantoId) return;
-  if (_PE && (_PE.state === 'pending' || _PE.state === 'claimed')) return; // review I1: one edit in flight keeps its feedback
-  _PE = { sid: s.id, eid: pe.elvantoId, field, id: null, state: 'edit', msg: '' }; // a retry starts empty: the number is retyped
+  if (_PE && _PE.sid === s.id && (_PE.state === 'pending' || _PE.state === 'claimed')) return; // review I1: one edit in flight keeps its feedback (this student only: another's poll runs on)
+  _PE = { sid: s.id, nm: s.firstName || 'that student', uid: S.user && S.user.id, eid: pe.elvantoId, field, id: null, state: 'edit', msg: '' }; // a retry starts empty: the number is retyped
   _peDraw();
   const i = document.getElementById('pe-in'); if (i) i.focus();
 }
-function _peCancel() { _PE = null; _peDraw(); }
+function _peCancel() { _PE = null; _peClean(); _peDraw(); }
 async function _peSend() {
   const P = _PE; if (!P || P.state !== 'edit') return;
   const inp = document.getElementById('pe-in'), v = inp ? inp.value : '';
-  if (!_peValid(v)) { P.msg = 'Enter an Australian mobile, like 0400 000 000.'; _peDraw(); return; }
+  if (!_peValid(v)) { P.msg = 'Enter an Australian mobile, like 0400 000 000.'; _peDraw(); const i = document.getElementById('pe-in'); if (i) i.value = v; return; }
   P.msg = '';
   if (navigator.onLine === false) { P.state = 'bad'; _peDraw(); return; }
-  P.id = _lkUuid(); P.state = 'pending'; _peDraw();
+  P.id = _lkUuid(); P.state = 'pending'; _peClean(); _peDraw();
   let res = null;
   try {
     const r = await API.post('/link/batch', { sentAt: new Date().toISOString(), items: [{ kind: 'action', id: P.id, type: 'phoneEdit', payload: { personId: P.eid, field: P.field }, note: v, leaderId: null }] }, 25000, true);
     res = ((r && r.results) || []).find((x) => x && x.id === P.id) || null;
   } catch (e) {
-    if (_PE === P) { P.state = 'bad'; P.msg = e && e.status ? e.message || '' : 'Check your connection.'; _peDraw(); }
+    _peBad(P, e && e.status ? e.message : 'Check your connection.');
     return;
   }
-  if (_PE !== P) return;
-  if (!res || !['saved', 'replay', 'duplicate'].includes(res.outcome)) { P.state = 'bad'; P.msg = (res && res.message) || ''; _peDraw(); return; }
+  if (!S.user || S.user.id !== P.uid) return;
+  if (!res || !['saved', 'replay', 'duplicate'].includes(res.outcome)) { _peBad(P, res && res.message); return; }
   if (res.outcome === 'duplicate' && res.existingId) P.id = res.existingId;
   _pePoll(P);
 }
-// Every 3 s while this edit is the open one (max 60 tries = 3 min, then Waiting to send stays; phoneEdit.open carries it on).
+// Every 3 s until it is final, also after the popup closes or another student's edit opens (max 60 tries = 3 min, then Waiting to send stays; phoneEdit.open carries it on).
 async function _pePoll(P) {
   for (let n = 0; n < 60; n++) {
     await new Promise((ok) => setTimeout(ok, 3000));
-    if (!S.user || _PE !== P) return;
+    if (!S.user || S.user.id !== P.uid) return;
     let a = null;
     try { a = ((await API.fresh('/link/actions?ids=' + encodeURIComponent(P.id), true)) || [])[0] || null; }
-    catch (e) { if (e && e.status === 403 && _PE === P) { P.state = 'bad'; _peDraw(); _peReRead(P); return; } a = null; } // gate turned off
-    if (!S.user || _PE !== P || !a) continue;
+    catch (e) { if (e && e.status === 403) { _peBad(P); _peReRead(P); return; } a = null; } // gate turned off
+    if (!S.user || S.user.id !== P.uid || !a) continue;
     if (a.status === 'pending' || a.status === 'claimed') { P.state = a.status; _peDraw(); continue; }
-    P.state = a.status === 'sent' ? 'sent' : 'bad'; _peDraw();
+    if (a.status === 'sent') { P.state = 'sent'; _peDraw(); } else _peBad(P);
     _peReRead(P); return;
   }
 }
@@ -7846,6 +7858,7 @@ async function _pePoll(P) {
 function _peReRead(P) {
   Cache.del('/students/' + P.sid);
   if (_sdStudent && _sdStudent.id === P.sid && document.getElementById('pe-st-' + P.field)) { if (document.getElementById('cs-edit')) _csEdit(P.sid, true); else _stuOpen(P.sid); }
+  else API.get('/students/' + P.sid).then(_peList).catch(() => {}); // popup closed: the list still takes the new number
 }
 function _sdChange(sid) {
   const el = document.getElementById('sd-chg'); if (!el) return;

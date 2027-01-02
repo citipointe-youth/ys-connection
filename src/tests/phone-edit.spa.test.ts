@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { extractFn, loadIndexHtml } from './helpers/extract-fn';
 
-const FNS = ['esc', '_stHtml', '_sdPhonesHtml', '_peSlotHtml', '_peWords', '_peValid', '_peOpen', '_peCancel', '_peSend', '_pePoll', '_peDraw', '_peReRead', '_csEdit', 'dncBanner'];
+const FNS = ['esc', '_stHtml', '_sdPhonesHtml', '_peSlotHtml', '_peWords', '_peValid', '_peOpen', '_peCancel', '_peSend', '_pePoll', '_peDraw', '_peReRead', '_peList', '_peClean', '_peBad', '_csEdit', 'dncBanner'];
 const EID = '11111111-2222-4333-8444-555555555555';
 // Like loadFns, with the test's own stubs: storage writes land in T.store, so a test can prove nothing holds the digits.
 function harness(o: { online?: boolean; post?: (p: string, b: any) => Promise<any>; acts?: any[][] } = {}) {
@@ -22,6 +22,7 @@ function harness(o: { online?: boolean; post?: (p: string, b: any) => Promise<an
     var Cache = { del: (p) => T.dels.push(p) };
     var localStorage = { setItem: (k, v) => { T.store[k] = String(v); }, getItem: (k) => T.store[k] ?? null, removeItem: (k) => { delete T.store[k]; } };
     var sessionStorage = localStorage;
+    function toast(m) { (T.toasts = T.toasts || []).push(m); }
     function _stuOpen(id) { T.opened.push(id); }
     var _sS = { sel: null, students: [], mine: [] };
     function icS() { return ''; }
@@ -270,6 +271,34 @@ describe('2 Jan 2027: Edit phone number edits in the call/text popup, through th
     await h.f._csEdit('s1');
     expect(h.T.paneClosed).toBe(1);
     expect(h.f.sS.students[0].mobile).toBe('0400000077');
+  });
+  it('popup closed before the save lands: the list still takes the new number', async () => {
+    vi.useFakeTimers();
+    const h = harness({ acts: [[{ id: 'act-1', status: 'sent' }]] }); h.T.profile = () => STU(undefined, { mobile: '0400000077' });
+    h.f.sS.students.push({ id: 's1', mobile: '0400000011' });
+    openWith(h, '0400000077'); await h.f._peSend(); h.T.els = {};
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(h.f.sS.students[0].mobile).toBe('0400000077'); expect(h.T.opened).toEqual([]);
+    vi.useRealTimers();
+  });
+  it('an edit still on its way never blocks another student; its failure is said by name', async () => {
+    vi.useFakeTimers();
+    const h = harness({ acts: [[{ id: 'act-1', status: 'refused' }]] }); h.T.profile = () => STU();
+    openWith(h, '0400000013'); await h.f._peSend();
+    h.f.setStu(STU(undefined, { id: 's2' })); h.f._peOpen('mobile');
+    expect(h.f.getPE()).toMatchObject({ sid: 's2', state: 'edit' });
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(h.T.toasts).toEqual(['The new number for Sample was not sent.']);
+    expect(h.f.getPE()).toMatchObject({ sid: 's2', state: 'edit' });
+    vi.useRealTimers();
+  });
+  it('a mistyped number stays in the box; once sent, closing the popup asks nothing', async () => {
+    const h = harness(); openWith(h, '04000'); await h.f._peSend();
+    expect(h.T.els['pe-in'].value).toBe('04000'); expect(h.T.posts).toEqual([]);
+    h.T.els['cs-edit'] = el(); h.T.els['modal-root'] = { _typed: true }; h.T.els['pe-in'].value = '0400000013';
+    h.f.S.user = { id: 'u1', role: 'leader' }; await h.f._peSend();
+    expect(h.T.posts).toHaveLength(1); expect(h.T.els['modal-root']._typed).toBe(false);
+    h.f.S.user = null; // ends the poll
   });
   it('a final status re-reads the popup, not the profile, and opens no new edit', async () => {
     const h = await open(STU());
