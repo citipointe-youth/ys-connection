@@ -5,13 +5,16 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import type { AddressInfo } from 'node:net';
 import type { Server } from 'node:http';
+import { randomUUID } from 'node:crypto';
+import type { Container } from '../container';
+import { claimArgs } from './helpers/link-repo-suite';
 
 const URL_ = process.env['LINK_TEST_DATABASE_URL'];
 const NOW = new Date(Date.now() + 10 * 3600_000).toISOString().slice(0, 16); // Brisbane local time (the Bus clock check allows 36 h)
 
 describe.skipIf(!URL_)('real-database smoke (CI Postgres only, never prod)', () => {
   let server: Server; let base = ''; let token = ''; let studentId = '';
-  let getPaths: string[] = [];
+  let getPaths: string[] = []; let c: Container;
   const call = async (method: string, path: string, body?: unknown) => {
     const p = path.startsWith('/bus') ? `${path}${path.includes('?') ? '&' : '?'}now=${NOW}` : path;
     const r = await fetch(base + p, { method, headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
@@ -29,7 +32,7 @@ describe.skipIf(!URL_)('real-database smoke (CI Postgres only, never prod)', () 
     const { buildRoutes } = await import('../api/http/router');
     const { createApp } = await import('../api/http/express-adapter');
     const { seedDemoData } = await import('../seed');
-    const c = await buildContainer();
+    c = await buildContainer();
     const pw = await seedDemoData(c.repos);
     if (!pw) throw new Error('smoke test: the database already has users; it needs a fresh one');
     const s = await c.repos.settings.getSettings();
@@ -70,4 +73,59 @@ describe.skipIf(!URL_)('real-database smoke (CI Postgres only, never prod)', () 
     // 2xx, not just below 500: a 4xx means the write SQL never ran. If one 4xxs for a real reason, fix the payload.
     for (const st of [rider, notice, imp]) { expect(st).toBeGreaterThanOrEqual(200); expect(st).toBeLessThan(300); }
   }, 60_000);
+
+  // X2 (0081): what memory mode cannot show about an attendance import. Runs after the import above (one service row saved).
+  it('a group import, then one file of each kind over the link, and the same upload again', async () => {
+    const groups = [{ name: 'Grade 9 Girls', meetings: ['2026-11-04'], members: [{ first_name: 'Ava', last_name: 'Sample', attendance: [true] }] }];
+    expect(await call('POST', '/import/group-csv', { filename: 'smoke-groups.csv', groups })).toBe(200);
+
+    const key = process.env['LINK_SYNC_TOKEN'];
+    process.env['LINK_SYNC_TOKEN'] = 'Sm' + 'k7'.repeat(20); // made up
+    try {
+      const consoleId = randomUUID();
+      await c.repos.link.claim(claimArgs({ max: 0 }, consoleId));
+      const post = async (path: string, body: object) => {
+        const r = await fetch(base + path, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${process.env['LINK_SYNC_TOKEN']}` },
+          body: JSON.stringify({ contractVersion: 1, consoleId, ...body }) });
+        return { status: r.status, body: (await r.json()) as Record<string, unknown> };
+      };
+      const files = [
+        { type: 'service', csv: 'First Name,Last Name,Gender,School Grade,2026-10-30,2026-11-06\nAva,Sample,Female,9,Y,N\nBen,Dummyton,Male,10,Y,Y\n' },
+        { type: 'groups', csv: 'Name,04/11/2026,11/11/2026\nGrade 9 Girls,,\n"Sample, Ava",Y,N\n"Codeman (leader), Cass",Y,Y\n' },
+      ];
+      for (const f of files) {
+        const uploadId = randomUUID(), send = { uploadId, ...f, filename: 'smoke-link.csv', byHand: false };
+        const first = await post('/sync/import', send);
+        expect(first).toMatchObject({ status: 200, body: { repeat: false, skipped: 0, collisions: 0 } });
+        const saved = (await c.repos.imports.findAll()).length;
+        expect(await post('/sync/import', send)).toEqual(first);
+        expect(await c.repos.imports.findAll()).toHaveLength(saved);
+        const { repeat: _r, ...counts } = first.body;
+        expect((await post('/sync/import/status', { uploadId })).body).toEqual({ landed: true, ...counts });
+      }
+    } finally { if (key === undefined) delete process.env['LINK_SYNC_TOKEN']; else process.env['LINK_SYNC_TOKEN'] = key; }
+  }, 120_000);
+
+  it('two imports at once: one lands, the other is IMPORT_BUSY, and the new student is there once', async () => {
+    const admin = { id: 'u-smoke', role: 'admin', displayName: 'Smoke', grade: null, quad: null } as const;
+    const send = (grade: number) => c.services.importService.importServiceCsv(admin,
+      [{ first_name: 'Overlap', last_name: 'Sample', gender: 'male', grade, '2026-11-06': 'Y' }], `smoke-${grade}.csv`);
+    const before = (await c.repos.imports.findAll()).length;
+    const done = await Promise.allSettled([send(9), send(10)]); // both take their stamp before either can save
+    expect(done.map((d) => (d.status === 'fulfilled' ? 'landed' : (d.reason as { code?: string }).code)).sort()).toEqual(['IMPORT_BUSY', 'landed']);
+    expect(await c.repos.imports.findAll()).toHaveLength(before + 1);
+    const overlap = async () => (await c.repos.students.findAll()).filter((s) => s.firstName === 'Overlap').length;
+    expect(await overlap()).toBe(1);
+
+    // And with the other import certainly still writing: its transaction holds the lock on the pool's other connection.
+    const { getSqlClient } = await import('../repositories/supabase/index');
+    const { bindImportRepos } = await import('../repositories/supabase/with-transaction');
+    await getSqlClient().begin(async (tx) => {
+      expect(await bindImportRepos(tx as never).imports.tryLock()).toBe(true);
+      await expect(send(11)).rejects.toMatchObject({ code: 'IMPORT_BUSY' });
+    });
+    expect(await c.repos.imports.findAll()).toHaveLength(before + 1);
+    expect((await send(11)).studentsAdded).toBe(0); // the lock went with the transaction
+    expect(await overlap()).toBe(1);
+  }, 120_000);
 });
