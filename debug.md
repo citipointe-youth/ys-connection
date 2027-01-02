@@ -165,12 +165,18 @@ Role decides RBAC scope; screen usually narrows straight to a symptom-router ent
   Since 2 Jan 2027 Home's [Not you?] [Template] sit on the "Follow up · first name" line (one `.hs-h`); `_smsTplBtn()` is a labelled btn-secondary 'Template' (Students keeps it on the
   title line: a lone button on its own row trips layout-lint's orphan rule).
 
+### Edit phone number says saved, but YS still shows the old number
+
+- `sync.service.ts` `result()` marks the phoneEdit sent (`applyResults`) before it writes the number to the student (`setPhone`).
+  If the server stops between the two, Elvanto has the new number and YS keeps the old one. Found by review on 2 Jan 2027, never
+  seen live, not fixed. Check Elvanto first, then make the edit again.
+
 ### Home hero / tiles / quad nav (7 Dec 2026, ysc-v200)
 
 - **Hero**: no name row (the header names the login). Grade chips first, then the This term table,
   then one row: '› Prev term' left, 'Trends ›' right (`_renderHomeInner`). Home chips TOGGLE like
   Students (`_gsTap`, multi-select; empty pick = All).
-- **Tiles**: `_homeTilesRow(u)` draws `.home-tiles` (3 cols, tall `.bus-tile`): Bus (`data-home="bus"`
+- **Tiles**: `_homeTilesRow(u)` draws `.home-tiles` (3 cols, `.bus-tile`, 67 px min since 2 Jan 2027): Bus (`data-home="bus"`
   host kept for `_busHomeUpdate`), Lifegroup report, Flow steps (not leader), Check-in.
   `_homeCheckinTile` returns '' when `bottomNavItems()` already holds `link-checkin`.
 - **Quad bottom nav** (`_navItemsBase` quad branch, not quad oversight): Home · Students ·
