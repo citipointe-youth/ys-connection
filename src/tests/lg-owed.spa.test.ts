@@ -147,3 +147,22 @@ describe('item 9: who owes a report', () => {
     expect(h.match(/Report due/g)).toHaveLength(1);
   });
 });
+
+describe('review, 2 Jan 2027: a report that may have saved', () => {
+  const unJan = { ...pendJan, status: 'unclear' };
+  it('is not due, offers no second Submit, and opens no blank form', () => {
+    at('2027-01-01T19:00:00');
+    const g = G({ openAction: unJan });
+    f.reset({ groups: [g] });
+    expect(f._lkOwed(g, Date.now())).toBe(false);
+    const h = f._lkWeekBodyHtml(g, JAN);
+    expect(h).not.toContain('Submit report');
+    expect(h).toContain('lk-sub');
+  });
+  it('last week unclear behind this week pending: both weeks find their own row', () => {
+    const last = { ...unJan, id: 'a0', date: '2026-12-25' }, g = G({ openAction: pendJan, openMore: [last] });
+    f.reset({ groups: [g] });
+    expect(f._lkGroupAct(g, JAN).id).toBe('a1');
+    expect(f._lkGroupAct(g, wk('2026-12-21')).id).toBe('a0');
+  });
+});

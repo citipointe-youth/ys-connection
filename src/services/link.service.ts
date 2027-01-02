@@ -153,7 +153,7 @@ export interface ActionListRow { id: string; type: ActionType; status: Status; r
 /** T8: `history` newest first (<= 8, the last report included); the list comes sorted grade, girls then boys. */
 export interface LifegroupView { groupId: string; name: string; grade: number | null; gender: LinkGroupRow['gender'];
   meets: string; members: LinkGroupRow['members']; thisWeek: LinkGroupRow['thisWeek']; lastReport: LinkLastReport | null;
-  history: LinkLastReport[]; defaultDate: string; openAction: ActionView | null;
+  history: LinkLastReport[]; defaultDate: string; openAction: ActionView | null; openMore?: ActionView[];
   /** The query's "I am" leads this group (the Home report-due card); absent without one. */
   mine?: boolean;
   /** S-1 / D7: the newest report row of the last 8 weeks (REPORT_SUBMIT_DAYS) when it was refused and nothing is open; else the key is absent. */
@@ -283,6 +283,7 @@ export const RECHECK_TEXT = { checking: 'Checking Elvanto…', saved: 'Saved in 
   'not-saved': 'Not saved in Elvanto. Send it again from the app if it is still needed.',
   // F1 (2026-10-22): a check-in in no room (see sync.service result): done, never "send it again".
   noRoom: 'Not in a room in Elvanto now. They may have been checked out, so nothing is sent. If they are still here, check them in at the door.',
+  noteLost: 'Removed from the step in Elvanto. The note was not saved.',
   later: 'The church PC is busy. It will check by itself, after any service.',
   unclear: (why: string) => `Still unclear: ${why} Check it in Elvanto, then tap It's in Elvanto or Not in Elvanto.` } as const;
 
@@ -1437,7 +1438,7 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
         return x[0] - y[0] || x[1] - y[1] || x[2] - y[2] || a.name.localeCompare(b.name);
       };
       return { groups: groups.filter((g) => groupVisible(actor, g, c.structure, myPid)).sort(order).map((g) => {
-        const o = open.find((r) => (r.payload as { groupId?: string }).groupId === g.groupId);
+        const [o, ...more] = open.filter((r) => (r.payload as { groupId?: string }).groupId === g.groupId);
         const last0 = lastReportOf(g, sent, gAt), last = last0 && withBy(last0);
         // The last report (an app overlay included) leads the history; an edit replaces its own entry.
         const history = [...(last ? [last] : []), ...g.history.filter((h) => h.reportId !== last?.reportId).map(withBy)]
@@ -1448,6 +1449,7 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
         const refused = refusedLast(o, mine).lastRefused;
         return { groupId: g.groupId, name: g.name, grade: g.grade, gender: g.gender, meets: g.meets, members: g.members,
           thisWeek: g.thisWeek, lastReport: last, history, defaultDate: lastMeetingDate(g.meets, c.today), openAction: o ? dated(o, view(o)) : null,
+          ...(more.length ? { openMore: more.map((r) => dated(r, view(r))) } : {}), // another week's open report
           ...(lid ? { mine: !!myPid && g.members.some((m) => m.leader && m.personId === myPid) } : {}),
           ...(refused ? { lastRefused: dated(mine[0]!, refused) } : {}) };
       }) };
@@ -1923,7 +1925,8 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
       const out = (state: RecheckView['state'], text: string): RecheckView => ({ id: r.id, ref, state, text });
       if (r.status === 'sent') return out('saved', RECHECK_TEXT.saved);
       if (r.status === 'refused' && r.reason === 'not-landed') {
-        const t = (r.payload as { type?: unknown }).type, refRow = t === 'checkIn' || t === 'firstTimerCheckIn' ? await d.link.getAction(ref) : null;
+        const t = (r.payload as { type?: unknown }).type, refRow = t === 'checkIn' || t === 'firstTimerCheckIn' || t === 'removeFromFlowStep' ? await d.link.getAction(ref) : null;
+        if (t === 'removeFromFlowStep' && refRow?.status === 'sent') return out('saved', RECHECK_TEXT.noteLost);
         // M1 (operator ruling 2026-10-24): "in no room" is Saved only with YS evidence (a later check-out, the mirror saw them in).
         return refRow && await checkInEvidence(d.link, refRow) ? out('saved', RECHECK_TEXT.noRoom) : out('not-saved', RECHECK_TEXT['not-saved']);
       }

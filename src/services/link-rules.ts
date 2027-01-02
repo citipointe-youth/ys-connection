@@ -336,6 +336,9 @@ export function applyOutcome(row: OutboxRow | null, item: ResultItem, consoleId:
       // X5 (B2): resolved clears the unclear row's detail; landed also clears the reason. No ids on resolved.
       return { next: item.landed
         ? { status: 'sent', reason: null, detail: null, resultAt: at, updatedAt: at }
+        // 2 Jan 2027: only the note of a removal was in doubt (its key says so). The person IS off the step, so never "send it again".
+        : row.type === 'removeFromFlowStep' && row.sentLogKey?.startsWith('personNote:')
+        ? { status: 'sent', reason: null, detail: NOTE_FAILED_DETAIL, resultAt: at, updatedAt: at }
         : { status: 'refused', reason: 'not-landed', detail: null, resultAt: at, updatedAt: at } };
     }
     // An unclear row that was already resolved the same way: idempotent.

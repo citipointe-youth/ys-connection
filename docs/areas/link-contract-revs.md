@@ -110,6 +110,7 @@ No rev change. `LINK_REV` stays 32; `MIN_CONSOLE_REV` stays 12. Additive and opt
 - **Automatic Check again** (`lookAgain`, `sync.service.ts`; owner, 2 Jan 2027): on a claim, an `unclear` row of a `RECHECK_TYPES` type is queued a `recheck` about 10 min after it went unclear and once more an hour after that, never a third (the admin's own taps count). Reads only, never a resend. The answer settles the row (saved or not saved); "can't tell" leaves it for the admin. In the service window only check-in types.
 - **`unclearMark`** is also sent for every `RECHECK_TYPES` row and `profileSet`, `push: null`, so a re-entered report, check-in or group change is no longer held. **Reverses the console's 2 Dec 2026 ruling** (never lifegroup or service). `sentLogKey` may be null (a save cut off when another PC took over): the console finds the key by `ref`.
 - Both go only to a console at rev >= 38: an older one could answer "not saved" for a report edited since, and refuses these marks.
+- A removal whose note alone was in doubt (`sentLogKey` starts `personNote:`) settles as `sent` with `NOTE_FAILED_DETAIL`, whichever way the check goes wrong: the person is off the step, so it never says "Send it again" (`link-rules.ts` `applyOutcome`).
 - `MIN_CONSOLE_REV` stays 12. A re-check the console put back for 10 min reads "The church PC is busy. It will check by itself, after any service."
 
 ## 2027-01-02: attendance files over the link (no rev; YS ships first; migration `0081`)

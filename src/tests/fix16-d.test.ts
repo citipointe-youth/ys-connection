@@ -33,6 +33,13 @@ describe('C-1: LINK_REV 7, optional linked + note', () => {
     expect(C.ConsentMismatchRow.parse(row)).not.toHaveProperty('linked');
     expect(C.ConsentMismatchRow.parse({ ...row, linked: true }).linked).toBe(true);
   });
+  it('2 Jan 2027: a removal whose note alone was in doubt settles as removed, never as "send it again"', () => {
+    const r = (type: string, sentLogKey: string, landed: boolean) => (applyOutcome({ id: u(1), status: 'unclear', type, sentLogKey } as any,
+      { id: u(1), outcome: 'resolved', landed } as any, u(9), new Date()) as any).next;
+    expect(r('removeFromFlowStep', 'personNote:ys:1', false)).toMatchObject({ status: 'sent', reason: null, detail: C.NOTE_FAILED_DETAIL });
+    expect(r('removeFromFlowStep', 'personNote:ys:1', true)).toMatchObject({ status: 'sent', detail: null });
+    expect(r('removeFromFlowStep', 'removeFromFlowStep:1', false)).toMatchObject({ status: 'refused', reason: 'not-landed' });
+  });
   it('note failed is kept on the row as NOTE_FAILED_DETAIL; note sent / none keeps detail null', () => {
     const row = { id: u(1), status: 'claimed', leaseOwner: u(9), reportId: null, personId: null } as any;
     const now = new Date('2026-10-16T09:00:00Z');

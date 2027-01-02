@@ -14943,12 +14943,12 @@ function _lkGroupAct(g, w) {
       return Object.assign({ id: it.id, type: it.type, status: 'queued', reason: null, date: it.payload.date }, Array.isArray(it._late) && it._late.length ? { late: it._late.map((l) => l.name).join(', ') } : {});
     }
   }
-  return [LINK.gres && LINK.gres[g.groupId], g.openAction, g.lastRefused].find(on) || null;
+  return [LINK.gres && LINK.gres[g.groupId], g.openAction, ...(g.openMore || []), g.lastRefused].find(on) || null;
 }
-// A report for week `w` that is on its way or saved. An open row with no date (an older server) blocks too: never send twice.
+// A report for week `w` that is on its way, saved, or not sure it saved (a second one would only be dropped as a duplicate). An open row with no date (an older server) blocks too: never send twice.
 function _lkOnWay(g, w) {
   const a = _lkGroupAct(g, w) || (g.openAction && !g.openAction.date ? g.openAction : null);
-  return a && ['queued', 'pending', 'claimed', 'sent'].includes(a.status) ? a : null;
+  return a && ['queued', 'pending', 'claimed', 'sent', 'unclear'].includes(a.status) ? a : null;
 }
 // The latest meeting that has started: today from its start time, else last week's, until the next meeting day. '' = the
 // group has no meeting day or time, or it meets today and has not started.
@@ -15045,6 +15045,7 @@ function _lkWeekBodyHtml(g, w) {
   }
   if (wait) return card(_lkReportBtn(g, a));
   if (a && a.status === 'sent') return card('');
+  if (a && a.status === 'unclear') return `<div class="card"><p class="lk-sub">${esc(_lkStatusText(a))}</p></div>`;
   const d = _lkReportDateFor(g.meets, w, _lkToday());
   if (d.state === 'later') return '<div class="card"><p class="lk-sub">This group has not met yet this week.</p></div>';
   if (d.state === 'old') return '<div class="card"><p class="lk-sub">No report for this week. It is more than 8 weeks ago.</p></div>';
@@ -15071,8 +15072,8 @@ function _lkWeekGo(step) {
 function _lkGroupHtml(g) {
   const k = Math.max(0, Math.min(7, LINK.gwk || 0)), w = _lkWeeks(_lkToday())[k];
   const a = _lkGroupAct(g, w);
-  // L5 CI-Q7: in flight or saved = the one week card; the header keeps refused / unclear only.
-  const line = a && !['queued', 'pending', 'claimed', 'sent'].includes(a.status) ? `<div class="rc-foot"><div class="lk-st ${_lkStatusTone(a)}">${_lkStatusHtml(a, _lkLastSeen())}</div></div>` : '';
+  // L5 CI-Q7: in flight or saved = the one week card; the header keeps refused, and unclear when the week has a report to show.
+  const line = a && !['queued', 'pending', 'claimed', 'sent'].includes(a.status) && (a.status !== 'unclear' || _lkWeekReports(g, w).length) ? `<div class="rc-foot"><div class="lk-st ${_lkStatusTone(a)}">${_lkStatusHtml(a, _lkLastSeen())}</div></div>` : '';
   const when = k === 0 ? 'This week' : k === 1 ? 'Last week' : k + ' weeks ago';
   // GAP-4: one tap to the newest week that still needs a report (and that can be sent from here).
   const gap = _lkWeeks(_lkToday()).findIndex((x) => !_lkWeekReports(g, x).length && _lkReportDateFor(g.meets, x, _lkToday()).state === 'ok');
@@ -15949,7 +15950,7 @@ function _lkHomeLgHtml() {
     if (sent ? d !== today : !wait && _lkPaused(d)) return '';
     const me = (LINK.ldrs || []).find((x) => x.id === getMyLeaderId());
     const by = (r && r.by) || (a && me && me.fullName) || '', at = (r && r.at) || (a && a.resultAt);
-    const sub = wait ? esc(a.late ? _lkStatusText(a) : 'Waiting to send')
+    const sub = wait ? esc(a.late || a.status === 'unclear' ? _lkStatusText(a) : 'Waiting to send')
       : sent ? icS('check') + ' Sent' + (by ? ' by ' + esc(by) : '') + (at ? ' ' + esc(_lkTime(at)) : '')
         : (d === today ? 'Started ' + esc(g.meets) : esc(_lkDay(d))) + ' · tap to fill in';
     return `<div class="li lk-row lk-a lk-hlg${sent ? ' done' : ''}" role="button" tabindex="0" ${d === today ? `onclick="_lgremOpen('${esc(g.groupId)}')"` : `onclick="_lgremOpen('${esc(g.groupId)}',${_icJs(d)})"`}><div class="lk-grow"><div class="lk-nm">${esc(lgDisplayName(g.name))}${sent || wait ? '' : ' — report due'}</div>
@@ -21112,7 +21113,7 @@ boot();
 // or taps still in the link queue. Busy -> one "Update ready" button, and a reload on the next hide once idle.
 let _swReloading = false, _swWaiting = false;
 // Y1-2: this page's build; the same value as public/sw.js CACHE (a test fails the ship when they differ).
-const BUILD = 'ysc-v244';
+const BUILD = 'ysc-v245';
 // A higher cache number than BUILD means a newer build took over, so this page is old. No ysc- name (storage cleared) = not stale: never a reload loop.
 function _swStale(keys) {
   const n = (k) => { const m = /^ysc-v(\d+)$/.exec(k); return m ? Number(m[1]) : 0; };
