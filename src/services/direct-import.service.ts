@@ -68,7 +68,9 @@ export function makeDirectImportService(d: DirectImportDeps) {
   const ours = (r: ImportRecord | null): ImportOutcome | null => (r?.importedBy === CONSOLE.id && r.result ? r.result : null);
   const otherIn = (sameKind: ImportRecord[], hash: string | null, now: number, ms: number): boolean =>
     sameKind.some((r) => r.importedBy !== CONSOLE.id && r.fileHash !== hash && now - Date.parse(r.importedAt) <= ms);
-  const otherThan = async (r: ImportRecord) => otherIn(await d.imports.findByType(r.type), r.fileHash, Date.now(), OTHER_MS);
+  /** For an import already saved. A failed read means no warning, never a landed import reported as a failure. */
+  const otherThan = (r: ImportRecord): Promise<boolean> =>
+    d.imports.findByType(r.type).then((rs) => otherIn(rs, r.fileHash, Date.now(), OTHER_MS), () => false);
 
   async function run(body: unknown): Promise<DirectImportReply> {
     const req = parseBody(DirectImportRequest, body);

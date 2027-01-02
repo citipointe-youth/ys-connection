@@ -277,6 +277,14 @@ describe('refusals', () => {
 });
 
 describe('otherImport: a person imported another file of this kind lately', () => {
+  it('a database error while working it out never makes a landed import look failed', async () => {
+    const t = await setup(), uploadId = randomUUID();
+    const first = await t.send(SERVICE, { uploadId });
+    vi.spyOn(t.repos.imports, 'findByType').mockRejectedValue(new Error('db'));
+    expect(await t.status(uploadId)).toMatchObject({ status: 200, body: { landed: true, counts: first.body.counts, otherImport: false } });
+    expect(await t.send(SERVICE, { uploadId })).toMatchObject({ status: 200, body: { repeat: false, otherImport: false } });
+  });
+
   const OTHER = { service: SERVICE.replace('9,Y,N', '9,N,Y'), groups: GROUPS.replace('Y,N', 'N,Y') };
   it.each(files)('%s: set when this upload imports over it, in the reply, its replay and the status reply', async (kind, csv) => {
     const t = await setup(), uploadId = randomUUID();
