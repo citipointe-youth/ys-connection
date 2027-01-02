@@ -114,6 +114,7 @@ Per-name consent on unlinked forms (`blocks`; Approve in Elvanto / Decline / Lea
 
 ## Flow steps, lane C (11 Dec 2026; SW `ysc-v214`, no migration, no `LINK_REV` change)
 - **Flow window:** `FLOW_CUTOFF_DAYS` = 14 for `completeStep`, `removeFromFlowStep`, `reassignStep` (batch check and `sweepTooOld`); every other type keeps 3 (`LINK_CUTOFF_DAYS`). The console refuses `too-old` by the same split (console `rowMax`).
+- **Parent text guard (2 Jan 2027):** the console refuses a `completeStep` `needs-you` when that parent was already completed once in Parent Consent. Admin and oversight are told to complete it in Elvanto only if they need the text again; the Error log has its own line (`COMPLETE_HELD`).
 - **`LINK_ALREADY_DONE`** (409, "Someone already did this. It is updating.") for a second Complete on a row in `updating` (or `withAdmin` for a non-admin). `readNote(id)` (both repos) reads a refused row's kept note for the Needs admin list only. `POST /link/flows/dismiss {id}` (admin, oversight in its quad) writes a `link_log` `resolve` row, outcome `dismissed`, and wipes the note.
 - **Phone API, additive:** `GET /link/flows` rows may carry `hold: 'updating' | 'withAdmin'` (oversight/admin only) and the reply `needsAdmin` (admin/oversight only). Unknown fields are ignored by older phones.
 - **Console account:** the console pushes Elvanto's own-account marker "You" as `assignedTo: 'Unassigned'`; YS also reads "You" from an older console as unassigned (`_lkWho`).

@@ -76,6 +76,11 @@ describe('error-log-text', () => {
     expect(textFor('link', 'step-moved', 'completeStep', null).line1).toBe('A flow step changed in Elvanto first');
   });
 
+  it('2 Jan 2027: a held Complete is the parent text guard, not an intake step', () => {
+    expect(textFor('link', 'needs-you', 'completeStep', null).line1).toMatch(/already completed once/);
+    expect(textFor('link', 'needs-you', 'intakeText', null).line1).toBe('An intake step is waiting for you');
+  });
+
   it('2026-10-24: fix-no-date / fix-no-total are fyi and name the missing field', () => {
     expect(textFor('link', 'fix-no-date', 'consentFix', null, 1)).toMatchObject({ tier: 'fyi', counted: true });
     expect(textFor('link', 'fix-no-date', 'consentFix', null, 1).line1).toMatch(/consent date field/);

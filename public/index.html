@@ -13371,6 +13371,7 @@ function _lkStatusText(row, lastSeen) {
     case 'refused': if (row.type === 'completeStep' && !row.code && !_lkBoss()) return 'Done, with admin.'; // C10: the leader is told no reason; the row has left their list
       if (row.reason === 'no-room' && row.type === 'checkOut') return 'Checked in with no room, so there is nothing to check out.'; // T6 (2026-10-21)
       if (row.reason === 'assignee-needed' && row.type === 'reassignStep') return _lkSay("That leader isn't on this step's list in Elvanto. Pick someone from the list.", LK_TELL); // rev 22
+      if (row.reason === 'needs-you' && row.type === 'completeStep') return _lkSay('This parent was already completed once, so the text may have gone. Only complete it in Elvanto if they need it again.', LK_TELL); // the console's parent text guard
       if (row.code === 'LINK_BUSY_ROW') return 'Already saving. Wait a moment.';
       if (row.code === 'CONSENT_CHECK_FIRST') return _lkSay('Do the consent check first (New youth & consent).', LK_TELL);
       if (row.code === 'CONSENT_FLOW_UNKNOWN') return "Can't check consent. This year's New People flow wasn't found. Ask your admin.";

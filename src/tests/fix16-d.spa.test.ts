@@ -195,6 +195,7 @@ describe('F-35 refusals: "Tell the admin." for non-admin logins', () => {
     for (const r of ['admin', 'oversight']) {
       f.role(r);
       expect(h('too-old')).toBe('Too late to send. Do it in Elvanto.');
+      expect(h('needs-you', { type: 'completeStep' })).toMatch(/already completed once.*Only complete it in Elvanto if they need it again/);
       expect(h('assignee-needed')).toBe("Pick who gets the next step, or Elvanto's usual pick, then Complete again.");
     }
   });

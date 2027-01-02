@@ -177,6 +177,8 @@ const lc = (s: string) => s.toLowerCase().replace('elvanto link action', 'Elvant
 const PHONE_UNCLEAR: Entry = ['now', ['1 phone save may not have reached Elvanto', '{n} phone saves may not have reached Elvanto'], UNCLEAR_FIX];
 // Rev 37: step-moved on a Clear is the profile's answers, not a flow step.
 const CLEAR_MOVED: Entry = ['fyi', 'Consent answers changed in Elvanto before a Clear', 'Nothing to do; the admin was told to tap Refresh.'];
+// The console's parent text guard: needs-you on a Complete is not an intake step.
+const COMPLETE_HELD: Entry = ['later', 'A parent in Parent Consent was already completed once', 'The text may have gone before, so nothing was sent. Complete the step in Elvanto only if they need it again.'];
 const own = <T>(o: Record<string, T>, k: string): T | undefined => (Object.hasOwn(o, k) ? o[k] : undefined); // codes can be untrusted
 function label(route: string): string {
   const t = route.startsWith('POST /link/batch ') ? route.slice('POST /link/batch '.length) : route;
@@ -191,7 +193,7 @@ export function textFor(category: string, code: string, route: string, status: n
     else if (own(CLIENT, code)) e = CLIENT[code]!;
     else if (own(TEXT, code)) e = ['fyi', TEXT[code]![1], TEXT[code]![2]]; // a client copy of a server code: the server row acts
     else e = CLIENT.OTHER!;
-  } else e = (category === 'link' && code === 'unclear' && route === 'phoneEdit' ? PHONE_UNCLEAR : category === 'link' && code === 'step-moved' && route === 'consentClear' ? CLEAR_MOVED : own(TEXT, code)) ?? (category === 'link' ? FALLBACK_LINK : FALLBACK_SERVER);
+  } else e = (category === 'link' && code === 'unclear' && route === 'phoneEdit' ? PHONE_UNCLEAR : category === 'link' && code === 'step-moved' && route === 'consentClear' ? CLEAR_MOVED : category === 'link' && code === 'needs-you' && route === 'completeStep' ? COMPLETE_HELD : own(TEXT, code)) ?? (category === 'link' ? FALLBACK_LINK : FALLBACK_SERVER);
   let tier = e[0];
   if (category === 'link' && code === 'too-old' && route === 'consentLookup') tier = 'fyi';
   if (category === 'link' && tier === 'later' && CONSENT_RAISE.has(route)) tier = 'now';
