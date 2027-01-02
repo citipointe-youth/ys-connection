@@ -384,6 +384,29 @@ describe('F1.2 queue', () => {
     expect(d[1]).toMatchObject({ checkedIn: true });
     expect(h.calls.toasts).toContain('Still sending, try again in a minute.');
   });
+  it('a refused check-in says so once, naming the youth; another refresh or send says nothing more', async () => {
+    const h = makeEnv({ post: (_p, b) => Promise.resolve({ results: b.items.map((i: any) => ({ id: i.id, kind: 'action', outcome: 'refused', code: 'BAD_REQUEST', message: 'This person is not on the list. Reload.' })) }) });
+    door(h, [{ personId: P(1), name: 'Sam Sample', grade: 8, leader: false, checkedIn: false, action: null, mine: false }]);
+    vi.useFakeTimers();
+    h.fns._lkCheck(P(1), 'checkIn');
+    await h.fns._lkFlush();
+    h.fns._lkRefreshView();
+    await h.fns._lkFlush();
+    await vi.advanceTimersByTimeAsync(60000);
+    expect(h.calls.toasts.filter((t) => t.includes('not checked in'))).toEqual(['Sam Sample was not checked in. This person is not on the list. Reload.']);
+  });
+  it('refused check-ins: Elvanto wording becomes Tell the admin and keeps the name; two or more are counted', async () => {
+    const h = makeEnv({ post: (_p, b) => Promise.resolve({ results: b.items.map((i: any) => ({ id: i.id, kind: 'action', outcome: 'refused', code: 'LINK_TOO_OLD', message: 'Too late to send. Do it in Elvanto.' })) }) });
+    door(h, [1, 2, 3].map((n) => ({ personId: P(n), name: 'P' + n + ' Sample', grade: 8, leader: false, checkedIn: false, action: null, mine: false })));
+    vi.useFakeTimers();
+    h.fns._lkCheck(P(1), 'checkIn');
+    await h.fns._lkFlush();
+    expect(h.calls.toasts).toContain('P1 Sample was not checked in. Too late to send. Tell the admin.');
+    h.fns._lkCheck(P(2), 'checkIn'); h.fns._lkCheck(P(3), 'checkIn');
+    await h.fns._lkFlush();
+    await vi.advanceTimersByTimeAsync(60000);
+    expect(h.calls.toasts).toContain('2 people were not checked in. Their rows say why.');
+  });
   it('RATE_LIMITED stays queued and toasts; a final refusal shows the reason on the row', async () => {
     const h = makeEnv({ post: (_p, b) => Promise.resolve({ results: [
       { id: b.items[0].id, kind: 'action', outcome: 'refused', code: 'RATE_LIMITED', message: 'slow down' },

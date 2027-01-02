@@ -13870,6 +13870,7 @@ function _lkResults(items, results) {
   const unanswered = items.some((it) => !by[it.kind + ':' + it.id]);
   const done = {}, memGroups = {};
   let rate = false, say = '', doneN = 0, doneName = '';
+  const notIn = []; // refused check-ins: [name, why]
   items.forEach((it) => {
     const r = by[it.kind + ':' + it.id];
     if (!r) return; // no answer: keep it queued
@@ -13914,6 +13915,10 @@ function _lkResults(items, results) {
         if (svc && pid) LINK.refusals[svc + ':' + pid] = { id: it.id, type: it.type, status: 'refused', reason: r.reason || null, message: r.message || '' };
         // A refused check-out leaves the row "in", where the row line is not shown: say why (B4).
         if (!(svc && pid) || it.type === 'checkOut') say = r.message || say;
+        else { // a refused check-in also toasts who: the leader may have moved down the list
+          const d = LINK.people[svc], p = d && [].concat(d.people || [], d.leaders || []).find((x) => x.personId === pid);
+          notIn.push([(p && p.name) || 'Someone', r.message || '']);
+        }
       } else if (svc && pid) {
         // cancelled (B4): a check-out met a pending check-in, and r.action is that check-in, now cancelled.
         if (it.type === 'checkOut' && r.outcome === 'cancelled' && _lkQGet().some((x) => x.kind === 'cancel' && x.id === it.id)) {
@@ -13950,6 +13955,10 @@ function _lkResults(items, results) {
       else if (r.outcome === 'refused') say = r.message || say;
     }
   });
+  if (notIn.length) { // the reason is cleaned on its own, so a fallback never drops the name
+    const why = notIn[0][1];
+    say = notIn.length === 1 ? notIn[0][0] + ' was not checked in. ' + _lkSay(why, _lkTellAdmin(why, 'Try again.')) : notIn.length + ' people were not checked in. Their rows say why.';
+  }
   if (doneN) { say = doneN === 1 ? doneName + ' was just done by someone else' : doneN + ' already done'; _lkLoadFlows(true).then(_lkFlowsDraw); }
   const left = _lkQGet().filter((it) => !done[it.kind + ':' + it.id]);
   _lkQSet(left);
