@@ -13,7 +13,7 @@ const H = 3_600_000;
 const seen = (ms: number) => new Date(NOW.getTime() - ms).toISOString();
 const link = (...at: string[]) => ({ listConsoles: async () => at.map((lastSeenAt, i) => ({ consoleId: `c${i}`, label: 'PC', lastSeenAt } as never)) });
 const ADMIN = { id: 'a1', userId: 'u1' } as never, LEADER = { id: 'l1', userId: 'u2' } as never;
-const ctx = (now = NOW): AlertCtx => ({ now, tz: 'Australia/Brisbane', admins: [ADMIN], logins: [ADMIN, LEADER] as never, subs: [LEADER] as never } as unknown as AlertCtx);
+const ctx = (now = NOW, serviceDayOfWeek = 5): AlertCtx => ({ now, tz: 'Australia/Brisbane', structure: { timeZone: 'Australia/Brisbane', serviceDayOfWeek }, admins: [ADMIN], logins: [ADMIN, LEADER] as never, subs: [LEADER] as never } as unknown as AlertCtx);
 
 describe('makeSilentKind', () => {
   it('5 h silent -> no item', async () => {
@@ -27,6 +27,12 @@ describe('makeSilentKind', () => {
     expect(it0).toMatchObject({ key: last, once: true, leaderId: '', subs: [ADMIN] });
     expect(it0.payload).toMatchObject({ title: 'The church PC is off',
       body: 'It hasn’t been in touch since Tue 9:10 am. Check-ins, reminders and syncs are waiting.' });
+  });
+  it('on the youth service day 35 min of silence is enough; 34 is not', async () => {
+    const at = async (min: number) => (await makeSilentKind({ link: link(seen(min * 60_000)) }).plan(ctx(NOW, 2))).items.length; // NOW is a Tuesday
+    expect(await at(36)).toBe(1);
+    expect(await at(34)).toBe(0);
+    expect((await makeSilentKind({ link: link(seen(36 * 60_000)) }).plan(ctx())).items).toEqual([]); // a Friday site: 6 h
   });
   it('no consoles -> no item', async () => {
     expect((await makeSilentKind({ link: link() }).plan(ctx())).items).toEqual([]);

@@ -5,7 +5,7 @@ import { toSafeUser } from '../../services/auth.service';
 import type { SignedIn } from '../../services/auth.service';
 import { UnauthorizedError } from '../../core/errors/app-error';
 
-// L8 T24: silentCheck (makeSilentCheck) runs on an admin/oversight `me`; it never throws and is capped at 3 s.
+// L8 T24: silentCheck (makeSilentCheck) runs on `me` (admin/oversight; every login on the youth day); it never throws and is capped at 3 s.
 export function makeAuthController(deps: { auth: AuthService; users: IUserRepository; silentCheck: (role: string | undefined) => Promise<void> }) {
   // 0080: the phone's cookie goes in the header; the body never names it. No phone (the door login) clears an old one.
   const reply = (req: HttpRequest, { token, user, phone }: SignedIn) => {

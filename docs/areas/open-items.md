@@ -38,7 +38,8 @@ this commit).
 - YASPlus-only people stay counted as leaders in Connect (no change).
 - The weekly digest leaves out graduated students (console change, next console release).
 - `CRON_SECRET`: not set, by ruling. The console's 15-min `POST /sync/alerts` stays the only alert scheduler, so a
-  console outage means no alerts and no silent-PC push that day.
+  console outage means no alerts until it is back. The silent-PC push needs someone to open the app: an admin or
+  oversight login, or on the youth day any login (35 min of silence there, else 6 h).
 - Safeguarding sign-off for Bus (female-leader rule, lone-adult cars) is done (Tom, 12 Dec).
 - Hide phones with no consent mark (`hideUnmarkedPhones`): Admin > Is it working? > "No consent mark" row > switch at the
   top of the sheet. The row (and so the switch) only shows while at least one student has no consent mark.

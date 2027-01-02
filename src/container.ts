@@ -466,7 +466,7 @@ export async function buildContainer(): Promise<Container> {
     reconcile,
     nightSummary,
     alerts,
-    silentCheck: makeSilentCheck({ link, alerts, errorLog }),
+    silentCheck: makeSilentCheck({ link, settings, alerts, errorLog }),
     writeScope: makeWriteScope({ students, leaders, connections, settings }),
     errorLog,
     users,
