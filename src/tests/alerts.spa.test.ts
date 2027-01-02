@@ -7,7 +7,7 @@ import { loadIndexHtml, extractFn, loadFns } from './helpers/extract-fn';
 const HTML = loadIndexHtml();
 const FNS = ['esc', 'getMyLeaderId', 'setMyLeaderId', '_iamNewLogin', '_noticesOn', '_ntPushSub', '_ntPushPost', '_pushLeaderSync', '_pushLoginMoved', '_pushAgain', '_pushUnlink',
   'noticePushOff', '_ntAlertsCopy', '_ntPushCardHtml', '_ntPrefSet', '_navRoute', '_bdayList',
-  '_lgremOpen', '_lkAddDays', '_lkWeekStart', '_lkReports', '_lkWeekReports', '_lkWeekReport'];
+  '_lgremOpen', '_lkWeeks', '_lkOnWay', '_lkGroupAct', '_lkAddDays', '_lkWeekStart', '_lkReports', '_lkWeekReports', '_lkWeekReport'];
 const BODY = FNS.map((n) => extractFn(HTML, n)).join('\n');
 const U = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const flush = () => new Promise((r) => setTimeout(r, 0));
@@ -36,6 +36,7 @@ function env(o: Opts = {}) {
     function _vgSnap() {} function _linkOn() { return false; } function _lkPush() {} function _ntPushDraw() { calls.draw++; }
     const LINK = { groups: null, rf: o.rf || null };
     async function _lkLoadGroups() { if (o.loadFails) return false; LINK.groups = o.groups || []; return true; }
+    function _lkToday() { return '2027-01-02'; } function _lkPaintGroups() {} function _lkQGet() { return []; }
     function _lkOpenGroup(id) { calls.opened.push(id); } function _lkNewReport(d) { calls.newRep.push(d); }`;
   const f = new Function('ARGS', `${prelude}\n${BODY}\nreturn { ${FNS.join(', ')}, S };`)(args);
   return { ...f, calls, store };

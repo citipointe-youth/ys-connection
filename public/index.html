@@ -10361,7 +10361,7 @@ function _setupSw(k, label, desc, on, swChange, need, sub) {
 function _setupFollowUpHtml(md) {
   const need = _setupNeed(md, 'newPersonFollowUp'), night = md.newPersonFollowUp !== 'claims';
   const one = (v, label, desc, on) => `<label class="fg" style="display:flex;align-items:flex-start;gap:8px;margin-left:28px;cursor:${need ? 'default' : 'pointer'}"><input type="radio" name="setup-newPersonFollowUp" style="margin-top:3px"${on ? ' checked' : ''}${need ? ' disabled' : ''} onchange="_setupSet('modules.newPersonFollowUp', '${v}')"> <span${need ? ' style="opacity:.7"' : ''}>${esc(label)}<span class="help-text" style="display:block;margin:0">${esc(desc)}</span></span></label>`;
-  return `<div class="fl" style="margin:6px 0 4px 28px">New person follow-up</div>${one('night', 'End of night', 'Leaders pick who follows up each new person after youth. Overdue steps show on Home.', night)}${one('claims', 'Leader claims', 'A leader taps "I am on my way" when a new person arrives.', !night)}`;
+  return `<div class="fg" style="margin:0"><div class="fl" style="margin:6px 0 4px 28px">New person follow-up</div>${one('night', 'End of night', 'Leaders pick who follows up each new person after youth. Overdue steps show on Home.', night)}${one('claims', 'Leader claims', 'A leader taps "I am on my way" when a new person arrives.', !night)}</div>`;
 }
 function _setupElvantoModulesHtml(md) {
   return _setupSw('liveLink', 'Live Elvanto link', 'The console reads and writes Elvanto for the app.', md.liveLink !== false, "_setupSet('modules.liveLink', this.checked)")
@@ -10436,14 +10436,14 @@ function _arSetHtml(md, cfg) {
   const note = (k) => { const t = _arLastLine(k, last[k], !!sv.text); return t ? `<div class="help-text" style="margin:0 0 6px 28px">${esc(t)}</div>` : ''; };
   const row = (inner) => `<div class="fg" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:6px 0 4px 28px">${inner}</div>`;
   const help = (t) => `<div class="help-text" style="margin:0 0 6px 28px">${esc(t)}</div>`;
-  return row(`<label class="fl" for="ar-save" style="margin:0">Auto-save to Elvanto</label>${_arSel('save', sv.at, '19:45')}`)
+  return '<div class="fg" style="margin:0">' + row(`<label class="fl" for="ar-save" style="margin:0">Auto-save to Elvanto</label>${_arSel('save', sv.at, '19:45')}`)
     + help("Saves the week's ready new youth to Elvanto at this time on the service day. You get a push with a Skip 15 min before.")
     + note('save')
     + `<label class="fg" style="display:flex;align-items:center;gap:8px;margin:0 0 4px 28px${sv.at ? ';cursor:pointer' : ';opacity:.7'}"><input type="checkbox" id="ar-text" ${sv.at && sv.text ? 'checked' : ''} ${sv.at ? '' : 'disabled'} onchange="_setupSet('autoRun.save.text', this.checked)"> <span>Also text the parents</span></label>`
     + (sv.at ? '' : help('Pick a time first.'))
     + row(`<label class="fl" for="ar-record" style="margin:0">Auto-record consent</label>${_arSel('record', rc.at, '07:30')}`)
     + help("Records consent for the week's ready rows at this time on the service day (or at the consent cut-off if later), and marks older students not received when the parent was texted and never replied. One push with the result.")
-    + note('record');
+    + note('record') + '</div>';
 }
 // The consentweek sheet: the run's state line + Skip (an Auto-save only; Auto-record has no Skip), and the need-a-look rows first.
 const _AR_REC = { running: 'running', done: 'done', missed: "did not run", failed: 'did not finish', skipped: 'skipped' };
@@ -13623,7 +13623,7 @@ function _awHtml(m) {
   if (m.tonightOn && !tnQuiet) {
     if (m.tn) {
       const g = (k, label) => { const x = m.tn.t[k] || { n: 0 }, p = (x.problems || []).length + (Number(x.more) || 0);
-        return row(p ? 'warn' : 'ok', label + ' · ' + Number(x.n || 0), p ? p + ' not in' : 'All in', p ? "_awOpen('tn')" : ''); };
+        return row(p ? 'warn' : 'ok', label + ' · ' + Number(x.n || 0), p ? p + ' not in' : Number(x.waiting) ? Number(x.waiting) + ' waiting' : Number(x.n) ? 'All in' : '', p ? "_awOpen('tn')" : ''); };
       const np = m.tn.np;
       T = g('checkins', 'Check-ins') + (np ? row('', 'New people · ' + Number(np.n), '', (np.names || []).length ? "_awOpen('tn')" : '') : '') + g('reports', 'Reports') + g('flows', 'Flow steps');
     } else T = m.tnErr ? row('off', "Couldn't load Tonight", 'Try again', '_tonightLoad()') : row('', 'Tonight', '…', '');
@@ -15028,7 +15028,7 @@ function _lkReportHtml(g, r) {
 }
 // The week body: every report in the week (a same-day duplicate is flagged), else Submit for that week's meeting date.
 function _lkWeekBodyHtml(g, w) {
-  const rs = _lkWeekReports(g, w), a = _lkGroupAct(g, w), s = (LINK.sentAt || {})[g.groupId];
+  const rs = _lkWeekReports(g, w), a = _lkGroupAct(g, w);
   const wait = !!a && ['queued', 'pending', 'claimed'].includes(a.status);
   // L5 CI-Q7: one card. "Waiting to send" (with Undo / Cancel) until the poll answers, then "Saved" + time; Edit comes with
   // the report. No tick or green before it is saved (2 Jan 2027).
@@ -16501,7 +16501,7 @@ function _lkAdmSavesHtml() {
   const dated = ['submitReport', 'editReport', 'checkIn', 'checkOut', 'firstTimerCheckIn'];
   const sec = (t, h) => `<div class="aw-sh">${t}</div><div class="card aw-card">${h}</div>`;
   return (adm.aErr ? `<div class="card"><p class="lk-sub">${esc(adm.aErr)}</p></div>` : '')
-    + (unclear.length ? sec(`Saves to check (${unclear.length})`, unclear.map((a) => `<div class="lk-log-row"><div class="lk-log-top"><b>${esc(a.name || 'Unknown person')}</b><span class="lk-d lk-age">${esc(_lkAge(a.createdAt))}</span></div>
+    + (unclear.length ? sec(`Saves to check (${unclear.filter((a) => !_lkRcDone(a.id)).length})`, unclear.map((a) => `<div class="lk-log-row"><div class="lk-log-top"><b>${esc(a.name || 'Unknown person')}</b><span class="lk-d lk-age">${esc(_lkAge(a.createdAt))}</span></div>
       <div class="lk-d">${[_lkVerb(a.type), dated.includes(a.type) && a.serviceDate ? fmtDay(a.serviceDate) : '', a.leaderName || a.login || ''].filter(Boolean).map(esc).join(' · ')}</div>${!_lkRcType(a.type) && a.detail ? `<div class="lk-d">${esc(a.detail)}</div>` : ''}${_lkUmNote(a.type, caps)}${_lkRcHtml(a.id, _lkRcType(a.type) ? caps : null)}</div>`).join('')) : '')
     + (waiting.length ? sec('First-timers waiting over 1 hour', waiting.map((a) => `<div class="lk-kv"><span>${esc(a.name || 'Unknown person')} · ${esc(_lkTime(a.createdAt))}</span><b>${esc(_lkStatusText(a))}</b></div>`).join('')) : '');
 }
@@ -16703,7 +16703,7 @@ function _lkUmNote(type, caps) {
 // Saved / Not saved settled the row: Landed / Not landed have nothing left to mark.
 function _lkRcDone(id) { const r = _LK_RC[id]; return !!r && (r.state === 'saved' || r.state === 'not-saved'); }
 // One fewer unclear save: the badges follow at once, with no new read (n = the new count, or -1 = one settled).
-function _lkUcLeft(n) { const a = _attnMine(); if (a) { a.unclear = n < 0 ? Math.max(0, a.unclear - 1) : n; _attnPaint(); } }
+function _lkUcLeft(n) { const a = _attnMine(); if (a) { a.unclear = n < 0 ? Math.max(0, a.unclear - 1) : n; if (typeof _aw !== 'undefined') _aw.n = null; _attnPaint(); } }
 async function _lkRecheck(id) {
   const draw = () => {
     const el = document.getElementById('lk-rc-' + id); if (el) el.outerHTML = _lkRcHtml(id, { recheck: 'live' });
@@ -18415,9 +18415,9 @@ function _hubBodyHtml() {
     + (lat.length ? `<details class="lk-done"${open.later ? ' open' : ''} ontoggle="_hubToggle('later', this.open)"><summary>${esc('Left pending (' + lat.length + ')')} ${icS('chevd')}</summary>` + lat.map(([f, i]) => _ikClRow(f, i, '', st)).join('') + '</details>' : '')
     + _hubLoneParents()
     + HUB_STAGES.map(([k, label]) => {
-      const fs = fams.filter((f) => f.stage === k && !f.needs && !(k === 'done' && f.date < old)); // a family that needs action is listed there only
+      const fs = fams.filter((f) => f.stage === k && !f.needs && !(k === 'done' && f.date < old)), bulk = _hubBulkHtml(k, M); // a family that needs action is listed there only
       return `<details class="lk-done"${open[k] ? ' open' : ''} ontoggle="_hubToggle('${k}', this.open)"><summary>${esc(label + ' (' + fs.length + ')')} ${icS('chevd')}</summary>`
-        + _hubBulkHtml(k, M) + (fs.map((f) => _hubFamRow(f, M.fams.indexOf(f), k)).join('') || '<div class="lk-hint">None.</div>') + '</details>';
+        + bulk + (fs.map((f) => _hubFamRow(f, M.fams.indexOf(f), k)).join('') || (bulk ? '' : '<div class="lk-hint">None.</div>')) + '</details>'; // a refused save is in Needs action, and its Save all here
     }).join('');
 }
 // The picker lives on the server (hub-pick.ts): hub.bulk[kind][date] = {n, assume} counts its rows per date, GET /link/hub/pick returns them.

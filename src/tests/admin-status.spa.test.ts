@@ -319,6 +319,10 @@ describe('Tonight and More', () => {
     expect(rows(page({ tonightOn: true, tnErr: true }), 'Tonight')[0]).toMatchObject({ state: 'Try again', click: '_tonightLoad()' });
     expect(rows(page({ tonightOn: false, tn }), 'Tonight')).toEqual([]);
   });
+  it('Tonight: something still on its way says N waiting, never All in; an empty kind says nothing', () => {
+    const w = { t: { checkins: { n: 2, waiting: 2, problems: [] }, reports: { n: 1, waiting: 0, problems: [] }, flows: { n: 0, problems: [] } }, np: null };
+    expect(rows(page({ tonightOn: true, tn: w }), 'Tonight').map((x) => x.state)).toEqual(['2 waiting', 'All in', '']);
+  });
   it('Tonight draws nothing when every count is zero, and draws when one is not', () => {
     const zero = { t: { checkins: { n: 0, problems: [] }, reports: { n: 0, problems: [] }, flows: { n: 0, problems: [] } }, np: { n: 0, names: [] } };
     expect(rows(page({ tonightOn: true, tn: zero }), 'Tonight')).toEqual([]);
