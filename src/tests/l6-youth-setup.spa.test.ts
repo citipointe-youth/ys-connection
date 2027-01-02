@@ -112,3 +112,22 @@ describe('L6 _SETUP_NEEDS mirrors MODULE_TREE', () => {
     expect(objOf('_SETUP_NEEDS')).toEqual(want);
   });
 });
+
+describe('pause lifegroup reminders (Y23)', () => {
+  const base = MinistryConfigSchema.parse({});
+  const cfg = (lifegroupReminders: 'on' | 'off', pauseUntil = '') => ({ ...base, preset: 'x', roles: { ...base.roles }, lifegroupReminders: { pauseUntil },
+    modules: { ...base.modules, liveLink: true, notices: 'on', lifegroupReport: 'on', lifegroupReminders } });
+  const html = (c: any) => new Function('MINISTRY_CONFIG_DEFAULTS_CLIENT', '_SETUP_NEEDS', 'md', 'p',
+    `const esc = (s) => String(s).replace(/"/g, '&quot;');\n${['_setupNoticesHtml', '_setupSw', '_setupNeed'].map((n) => extractFn(HTML, n)).join('\n')}\nreturn _setupNoticesHtml(md, 'junior-senior', p);`)(
+    new Function(HTML.match(/^const MINISTRY_CONFIG_DEFAULTS_CLIENT = \{[\s\S]*?^\};/m)![0] + '\nreturn MINISTRY_CONFIG_DEFAULTS_CLIENT;')(), objOf('_SETUP_NEEDS'), c.modules, c.lifegroupReminders.pauseUntil) as string;
+  it('the date box sits directly under the switch, only while it is on', () => {
+    const h = html(cfg('on', '2027-01-27'));
+    expect(h).toMatch(/id="setup-lifegroupReminders".*?<\/label><div class="fg"><label class="fl" for="setup-lgrem-pause">Pause lifegroup reminders until<\/label><input type="date" class="fi" id="setup-lgrem-pause" value="2027-01-27" onchange="_setupSet\('lifegroupReminders\.pauseUntil', this\.value\)"><\/div>/s);
+    expect(html(cfg('off', '2027-01-27'))).not.toContain('setup-lgrem-pause');
+    expect(html({ ...cfg('on'), modules: { ...cfg('on').modules, liveLink: false } })).not.toContain('setup-lgrem-pause'); // greyed = not on
+  });
+  it('the client default matches the server and the caller passes the stored date', () => {
+    expect(HTML).toContain("lifegroupReminders: { pauseUntil: '' },");
+    expect(extractFn(HTML, '_youthSetupBody')).toContain('_setupNoticesHtml(md, style, (cfg.lifegroupReminders || {}).pauseUntil)');
+  });
+});

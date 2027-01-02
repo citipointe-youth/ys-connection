@@ -214,3 +214,14 @@ describe('ministryConfig.autoRun (auto-run Task 3)', () => {
     expect(off).toEqual({ at: null, text: false, setAt: null });
   });
 });
+
+describe('lifegroupReminders.pauseUntil (Y23)', () => {
+  it('a stored config without the key loads blank', () => {
+    expect(MinistryConfigSchema.parse({}).lifegroupReminders).toEqual({ pauseUntil: '' });
+    expect(MinistryConfigSchema.parse({ lifegroupReminders: {} }).lifegroupReminders).toEqual({ pauseUntil: '' });
+  });
+  it('takes a real date and refuses a bad one', () => {
+    expect(MinistryConfigSchema.parse({ lifegroupReminders: { pauseUntil: '2027-01-27' } }).lifegroupReminders.pauseUntil).toBe('2027-01-27');
+    for (const v of ['2027-13-01', '2027-02-30', '27/01/2027']) expect(MinistryConfigSchema.safeParse({ lifegroupReminders: { pauseUntil: v } }).success, v).toBe(false);
+  });
+});

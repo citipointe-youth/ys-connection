@@ -9907,6 +9907,7 @@ const MINISTRY_CONFIG_DEFAULTS_CLIENT = {
   /*BUS-HOOK*/ busMinistry: { churchAddress: '', churchPlaceId: '', leaveTime: '21:00', targetRouteMin: 45, prefWeightMin: 10, genderWeightMin: 120, detourMin: 10, detourPct: 20, suggestMinSaveMin: 5, suggestMax: 3, coordinatorLeaderIds: [], consentDeclaration: 'Do you give permission for [child] to travel on the Youth Society bus to, from and during Friday nights at Citipointe Brisbane? Do you consent to the leaders arranging emergency medical, hospital or ambulance care if needed, at your cost? Do you release Citipointe from liability as set out in the full form? Do you agree to us contacting you with updates? The full terms and privacy policy are at citipointechurch.com.', consentLastChecked: '', consentLastNew: 0 },
   elvanto: { baseUrl: '', studentFormId: '', parentFormId: '', location: '', locationQuestion: 'Citipointe Location', peopleFlowPrefix: '', consentFlowPrefix: '', state: '', fields: {}, options: {}, checkedAt: '', busConsentFormId: '' },
   idChecks: { cycleStart: '', intervalMonths: 6 }, // mirrors src/core/ministry-config.ts (ID Checks rhythm)
+  lifegroupReminders: { pauseUntil: '' },
   autoRun: { save: { at: null, text: false, setAt: null }, record: { at: null, setAt: null } }, // mirrors src/core/ministry-config.ts (auto-run, Off)
 };
 
@@ -10043,13 +10044,14 @@ function _applyLoginStyle(d, style) {
 }
 function _setupSetLoginStyle(style) { _setupDraft = _applyLoginStyle(_setupDraft || {}, style); _setupRerender(); }
 // Notices: a checkbox like the other modules (stored 'on' / 'off'), offered only for Junior/Senior.
-function _setupNoticesHtml(md, style) {
+function _setupNoticesHtml(md, style, pauseUntil) {
   if (style !== 'junior-senior') return '';
   md = md || {};
   // Leader alerts (2026-11-06): two more switches under Notices, greyed with a reason while what they need is off (the server resolves them off too).
   return _setupSw('notices', 'Notices', 'Admin and oversight send a message to the four Junior/Senior logins.', md.notices === 'on', "_setupSet('modules.notices', this.checked ? 'on' : 'off')")
     + _setupSw('birthdayAlerts', 'Birthday alerts', 'A phone alert at 8 am on a connected student birthday.', md.birthdayAlerts === 'on', "_setupSet('modules.birthdayAlerts', this.checked ? 'on' : 'off')", _setupNeed(md, 'birthdayAlerts'), true)
-    + _setupSw('lifegroupReminders', 'Lifegroup report reminders', 'A phone alert 2 hours after a lifegroup meets, when its report is not in.', md.lifegroupReminders === 'on', "_setupSet('modules.lifegroupReminders', this.checked ? 'on' : 'off')", _setupNeed(md, 'lifegroupReminders'), true);
+    + _setupSw('lifegroupReminders', 'Lifegroup report reminders', 'A phone alert 2 hours after a lifegroup meets, when its report is not in.', md.lifegroupReminders === 'on', "_setupSet('modules.lifegroupReminders', this.checked ? 'on' : 'off')", _setupNeed(md, 'lifegroupReminders'), true)
+    + (md.lifegroupReminders === 'on' && !_setupNeed(md, 'lifegroupReminders') ? `<div class="fg"><label class="fl" for="setup-lgrem-pause">Pause lifegroup reminders until</label><input type="date" class="fi" id="setup-lgrem-pause" value="${esc(String(pauseUntil || ''))}" onchange="_setupSet('lifegroupReminders.pauseUntil', this.value)"></div>` : '');
 }
 function _youthSetupBody(settings, users) {
   _ensureSetupDraft(settings);
@@ -10109,7 +10111,7 @@ function _youthSetupBody(settings, users) {
     ${_setupSw('busMinistry', lv('busMinistry'), 'Plan drop-home car runs after the service.', mv('busMinistry'), "_setupSet('modules.busMinistry', this.checked)")}
     ${mv('busMinistry') ? _setupSw('busCharter', 'Charter bus', 'One bus to a single drop-off.', mv('busCharter') === 'on', "_setupSet('modules.busCharter', this.checked ? 'on' : 'off')", _setupNeed(md, 'busCharter'), true) : ''}
     ${_setupSw('busConsentForm', 'Public consent form', 'Parents fill in the drop home consent form on Elvanto.', mv('busConsentForm') !== false, "_setupSet('modules.busConsentForm', this.checked)", _setupNeed(md, 'busConsentForm'), true)}
-    ${_setupNoticesHtml(md, style)}
+    ${_setupNoticesHtml(md, style, (cfg.lifegroupReminders || {}).pauseUntil)}
     ${_setupSw('idchecks', 'Leaders Discipleship', "A record of each leader's ID check, with a reminder when the next one is due.", mv('idChecks') === 'on', "_setupSet('modules.idChecks', this.checked ? 'on' : 'off')")}
     ${mv('idChecks') === 'on' ? `<div class="fg"><label class="fl" for="setup-idchecks-start">First check cycle starts</label><input type="date" class="fi" id="setup-idchecks-start" value="${esc(String((cfg.idChecks || {}).cycleStart || ''))}" onchange="_setupSet('idChecks.cycleStart', this.value)"></div>
     <div class="fg"><label class="fl" for="setup-idchecks-months">Months between checks</label><input type="number" class="fi" id="setup-idchecks-months" min="1" max="12" value="${esc(String((cfg.idChecks || {}).intervalMonths || 6))}" onchange="_setupSet('idChecks.intervalMonths', Math.min(12, Math.max(1, parseInt(this.value, 10) || 6)))"></div>` : ''}

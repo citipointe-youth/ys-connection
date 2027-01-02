@@ -26,7 +26,7 @@ export type Skip = 'window' | 'push-off' | 'module-off' | 'stale' | null;
 export interface Counts { leaders: number; sent: number; failed: number; skipped: Skip; hidden?: number; unlinked?: number }
 /** A subscription that may receive leader alerts (S6): leader picked and active, user active with notice:alerts. */
 export type EligibleSub = NoticePushSub & { user: User };
-export interface AlertCtx { now: Date; tz: string; modules: Modules; structure: StructureScope & { gradeLabel: string; serviceDayOfWeek: number; timeZone: string }; leaders: Leader[]; subs: EligibleSub[];
+export interface AlertCtx { now: Date; tz: string; modules: Modules; structure: StructureScope & { gradeLabel: string; serviceDayOfWeek: number; timeZone: string }; leaders: Leader[]; subs: EligibleSub[]; lgPauseUntil?: string;
   /** Subs of active users with notice:alerts + intake:admin, leader picked or not (the consent prompts). */
   admins: NoticePushSub[]; due: Due[];
   /** L1: subs of active users with notice:alerts, leader picked or not (login-wide kinds). Includes admin and all-quad
@@ -118,7 +118,7 @@ export function makeAlertRun(deps: AlertRunDeps, kinds: AlertKind[]): AlertRun {
 
       let failedAll = 0;
       for (const k of todo) {
-        const p = await k.plan({ now, tz: cfg.structure.timeZone, modules: cfg.modules, structure: cfg.structure, leaders, subs: eligible, admins, due, logins, juniorSubs });
+        const p = await k.plan({ now, tz: cfg.structure.timeZone, modules: cfg.modules, structure: cfg.structure, lgPauseUntil: cfg.lifegroupReminders?.pauseUntil, leaders, subs: eligible, admins, due, logins, juniorSubs });
         const c: Counts = { leaders: 0, sent: 0, failed: 0, skipped: p.skipped };
         if (p.hidden !== undefined) c.hidden = p.hidden;
         if (p.unlinked !== undefined) c.unlinked = p.unlinked;

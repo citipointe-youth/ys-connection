@@ -65,7 +65,8 @@ export function makeLifegroupKind(deps: {
       const today = brisbaneToday(ctx.now, ctx.tz);
       const due = (await deps.link.groups()).flatMap((g) => [
         ...dueOccurrences(g.meets || '', ctx.now, ctx.tz).map((d) => ({ g, d, nudge: false })),
-        ...nudgeOccurrences(g.meets || '', ctx.now, ctx.tz).map((d) => ({ g, d, nudge: true }))]);
+        ...nudgeOccurrences(g.meets || '', ctx.now, ctx.tz).map((d) => ({ g, d, nudge: true }))])
+        .filter((x) => x.d >= (ctx.lgPauseUntil || '')); // Y23: paused until that date
       if (!due.length) return { skipped: null, items: [], hidden: 0, unlinked: 0 };
       const leaders = ctx.leaders;
       const [outbox, roster] = await Promise.all([

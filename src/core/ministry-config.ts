@@ -270,6 +270,9 @@ export const MinistryConfigSchema = z.object({
       intervalMonths: z.number().int().min(1).max(12).default(6),
     })
     .default({}),
+
+  // Y23: no lifegroup report reminder for a meeting dated before pauseUntil ('' = not paused).
+  lifegroupReminders: z.object({ pauseUntil: z.union([z.literal(''), ymd]).default('') }).default({}),
 });
 
 export type MinistryConfig = z.infer<typeof MinistryConfigSchema>;

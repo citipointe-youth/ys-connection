@@ -97,7 +97,7 @@ const QUAD = { id: 'u1', role: 'quad', quad: 'b79', status: 'active', displayNam
 const ADMIN = { id: 'u2', role: 'admin', status: 'active', displayName: 'Admin' };
 
 async function rig(o: { groups?: LinkGroupRow[]; outbox?: OutboxRow[]; roster?: LinkRosterRow[]; takenAt?: string | null; subs?: any[]; users?: any[];
-  leaders?: any[]; modules?: Record<string, string> } = {}) {
+  leaders?: any[]; modules?: Record<string, string>; pauseUntil?: string } = {}) {
   const subs = new InMemoryNoticePushRepository();
   for (const s of o.subs ?? [sub('d1', 'u1', L1)]) await subs.save(s);
   const sent: { endpoint: string; payload: string }[] = [];
@@ -114,7 +114,7 @@ async function rig(o: { groups?: LinkGroupRow[]; outbox?: OutboxRow[]; roster?: 
   });
   const run = makeAlertRun({
     subs, users: { findAll: async () => (o.users ?? [QUAD]) as any }, leaders: { findAll: async () => leaders as any },
-    settings: { getSettings: async () => ({ ministryConfig: { modules: { ...ON, ...o.modules }, structure: { timeZone: BNE, cohortModel: 'grades-quads', gradeMin: 6, gradeMax: 12 } } }) } as any,
+    settings: { getSettings: async () => ({ ministryConfig: { modules: { ...ON, ...o.modules }, structure: { timeZone: BNE, cohortModel: 'grades-quads', gradeMin: 6, gradeMax: 12 }, ...(o.pauseUntil === undefined ? {} : { lifegroupReminders: { pauseUntil: o.pauseUntil } }) } }) } as any,
     claims: new InMemoryAlertSendRepository(), sender, env: VAPID, errorLog: { record: async () => {} },
   }, [kind]);
   return { sent, go: (now = DUE) => run.run(now, ['lgrem']).then((r) => r.lgrem!) };
@@ -212,5 +212,26 @@ describe('lifegroup reminder sweep', () => {
     const done = await mk([ob('pending', '2026-11-10')]);
     expect((await done.go()).sent).toBe(0);
     expect((await done.go(new Date('2026-11-10T22:05:00Z'))).sent).toBe(0);
+  });
+});
+
+describe('reminders paused until a date (Y23)', () => {
+  // Tue 26 and Wed 27 Jan 2027, Brisbane: the same-night push at 8:45 pm, the nudge at 8:05 am the next morning.
+  const at = async (meets: string, now: string, pauseUntil?: string) => {
+    const t = new Date(now);
+    return (await (await rig({ groups: [grp({ meets })], takenAt: new Date(t.getTime() - 3_600_000).toISOString(), pauseUntil })).go(t)).sent;
+  };
+  const TUE = ['Tue 6:30 PM', ['2027-01-26T10:45:00Z', '2027-01-26T22:05:00Z']] as const;
+  const WED = ['Wed 6:30 PM', ['2027-01-27T10:45:00Z', '2027-01-27T22:05:00Z']] as const;
+  const both = async ([meets, [night, morning]]: typeof TUE | typeof WED, pauseUntil?: string) =>
+    [await at(meets, night, pauseUntil), await at(meets, morning, pauseUntil)];
+  it('a meeting before the date gets neither push, also on the morning of the date', async () => {
+    expect(await both(TUE, '2027-01-27')).toEqual([0, 0]);
+  });
+  it('a meeting on the date gets both', async () => {
+    expect(await both(WED, '2027-01-27')).toEqual([1, 1]);
+  });
+  it('blank, absent and an old date send as before', async () => {
+    for (const p of ['', undefined, '2026-12-01']) expect(await both(TUE, p)).toEqual([1, 1]);
   });
 });
