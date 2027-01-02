@@ -94,9 +94,9 @@ function _navItemsBase() { return ${JSON.stringify(base(role))}; }`;
   it('a Student leader never gets More (Home, Students, Check-in, New person only)', () => {
     for (const o of [{ prayers: true, bus: true, ny: false }, { prayers: false, bus: false, ny: false }]) expect(ids(run('leader', o).navItems()), JSON.stringify(o)).not.toContain('more');
   });
-  it('slot rules hold for quad and oversight: the slot is always More (T4 7 Dec: a quad More holds Birthdays)', () => {
+  it('slot rules: oversight always has More, a quad login never (2 Jan 2027)', () => {
     for (const r of ['quad', 'oversight']) for (const o of [{ prayers: true, bus: true, ny: false }, { prayers: true, bus: false, ny: false }, { prayers: false, bus: true, ny: false },
-      { prayers: false, bus: false, ny: true }, { prayers: false, bus: false, ny: false }]) expect(ids(run(r, o).navItems()), r + JSON.stringify(o)).toContain('more');
+      { prayers: false, bus: false, ny: true }, { prayers: false, bus: false, ny: false }]) expect(ids(run(r, o).navItems()).includes('more'), r + JSON.stringify(o)).toBe(r === 'oversight');
   });
   for (const role of ['grade', 'admin']) {
     it(`slot rules hold for ${role}`, () => {
@@ -113,12 +113,11 @@ function _navItemsBase() { return ${JSON.stringify(base(role))}; }`;
     });
   }
   it('Elvanto link merge: with Prayers off, the link entries count toward More', () => {
-    for (const role of ['grade', 'quad', 'oversight', 'admin']) {
+    for (const role of ['grade', 'oversight', 'admin']) {
       const r = run(role, { prayers: false, bus: false, ny: true, link: true });
       expect(ids(r.navItems())).toContain('more');
       expect(ids(r.moreItems())).not.toContain('prayers');
-      if (role !== 'quad') expect(ids(r.moreItems())).toContain('link-checkin'); // T4: a quad has Check-in in the bar
-      else expect(ids(r.moreItems())).toContain('birthdays');
+      expect(ids(r.moreItems())).toContain('link-checkin');
     }
   });
   it('no slot: bottom bar drops to 4 and the quick actions do not move up', () => {

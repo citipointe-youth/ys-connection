@@ -8,9 +8,9 @@ function layoutLint() {
   const ALLOW = [
     { rule: 'overlap', sel: 'sr-only|visually-hidden', why: 'screen-reader text is clipped to 1px on purpose' },
     { rule: 'wrap', sel: 'button\\.srow\\.two', why: 'YS: the Health/My connections row is two lines by design (name over the stats); (g) and (c) still check it' },
-    { rule: 'wrap', sel: 'button\\.srow\\.all\\.wrap', why: 'YS: in the All table a name over 22 characters wraps under itself on purpose (studentRow adds .wrap) rather than being cut; (g) still checks for mid-word breaks' },
+    { rule: 'wrap', sel: 'button\\.srow\\.all\\.wrap', why: 'YS: in the All table a name over 16 characters wraps under itself on purpose (studentRow adds .wrap) rather than being cut; (g) still checks for mid-word breaks' },
     { rule: 'tight', sel: '\\.pb\\b', why: 'YS: a progress bar (.pb) sits right under or over its own label by design (matched on sel | with)' },
-    { rule: 'overlap', sel: 'button\\.srow-ic \\| .*button\\.srow\\b', why: 'YS: the call icon sits over the row on purpose, in the empty 40 px last grid column the row keeps for it (7 Dec: first seen once the hard students had numbers)' },
+    { rule: 'overlap', sel: 'button\\.srow-ic \\| .*button\\.srow\\b', why: 'YS: the Call/text button sits over the row on purpose, in the empty 68 px last grid column the row keeps for it (7 Dec: first seen once the hard students had numbers)' },
     { rule: 'wrap', sel: 'th\\.ic-lgc[^|]*> button\\.ic-lgh', why: 'YS Lifegroups matrix: a lifegroup name heads its column and wraps to two lines (clamped) on purpose; (g) still checks for mid-word breaks' },
     { rule: 'tight', sel: 'table > t(head|body|foot)', why: 'YS: the sections of one table touch by nature; the rows inside are still checked' },
     { rule: 'tight', sel: 'tr\\.ic-na', why: 'YS Gifts matrix: adjacent table rows touch by nature (0 px between row boxes); the cells inside are still checked' },

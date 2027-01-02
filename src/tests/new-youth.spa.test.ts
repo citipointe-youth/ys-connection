@@ -343,10 +343,13 @@ describe('_nyOn: who sees the New person screen', () => {
 
 describe('bottom nav order', () => {
   // L4 T8 (HC-X1): Health, My Connections and Student Search are one Students tab; Setup is Connect.
-  it('quad (T4, Check-in off): Home | Students | Trends | Connect | More', () => {
+  it('quad (T4, Check-in off): Home | Students | Trends | Connect | Prayers; New person takes the Trends slot when on', () => {
     const n = navFns(modeOf('off', 'quad'));
-    expect(ids(n.bottomNavItems())).toEqual(['home', 'students', 'trends', 'leaders', 'more']);
-    expect(ids(n.navItems())).toEqual(['home', 'students', 'trends', 'leaders', 'more']);
+    expect(ids(n.bottomNavItems())).toEqual(['home', 'students', 'trends', 'leaders', 'prayers']);
+    expect(ids(n.navItems())).toEqual(['home', 'students', 'trends', 'leaders', 'prayers']);
+    const on = navFns(modeOf('on', 'quad')).navItems();
+    expect(ids(on)).toEqual(['home', 'students', 'new-youth', 'leaders', 'prayers']);
+    expect(on[2]).toMatchObject({ action: 'nyOpen()' });
   });
   it('Student leader: Home | Students (no More; New person joins when it is on)', () => {
     expect(ids(navFns(modeOf('off', 'leader')).bottomNavItems())).toEqual(['home', 'students']);
@@ -394,21 +397,22 @@ describe('the More menu (in the Prayers slot)', () => {
   });
   it('Bus on: every role gets More in the Prayers slot, same position', () => {
     expect(ids(navFns(modeOf('off', 'leader', true)).navItems())).not.toContain('more'); // the Student leader has no More
-    for (const r of ROLES.filter((x) => x !== 'leader')) {
+    expect(ids(navFns(modeOf('off', 'quad', true)).navItems())).not.toContain('more'); // nor a Junior/Senior login (2 Jan 2027)
+    for (const r of ROLES.filter((x) => x !== 'leader' && x !== 'quad')) {
       const n = navFns(modeOf('off', r, true));
       const before = ids(navFns(modeOf('off', r)).navItems());
       expect(ids(n.navItems()), r).toEqual(before.map((id) => (id === 'prayers' ? 'more' : id)));
       const m = n.navItems().find((i) => i.id === 'more')!;
       expect(m).toMatchObject({ ic: 'grid', label: 'More', mbl: 'More', action: 'openMore()' });
       expect(n._navClick(m)).toBe('openMore()');
-      expect(noLink(ids(n.moreItems()))).toEqual(r === 'quad' ? ['prayers', 'birthdays', 'bus'] : ['prayers', 'bus']); // T4: a quad More holds Birthdays
+      expect(noLink(ids(n.moreItems()))).toEqual(['prayers', 'bus']);
     }
   });
   it('a stored admin: New person is in More for every role (step-6 N-3)', () => {
-    for (const r of ['admin', 'leader', 'quad', 'oversight']) expect(noLink(ids(navFns(modeOf('admin', r, true)).moreItems())), r).toEqual(r === 'quad' ? ['prayers', 'birthdays', 'bus', 'new-youth'] : ['prayers', 'bus', 'new-youth']);
+    for (const r of ['admin', 'leader', 'quad', 'oversight']) expect(noLink(ids(navFns(modeOf('admin', r, true)).moreItems())), r).toEqual(['prayers', 'bus', 'new-youth']);
   });
   it('on: New person is in More for every role', () => {
-    for (const r of ROLES) expect(noLink(ids(navFns(modeOf('on', r)).moreItems())), r).toEqual(r === 'quad' ? ['prayers', 'birthdays', 'new-youth'] : ['prayers', 'new-youth']);
+    for (const r of ROLES) expect(noLink(ids(navFns(modeOf('on', r)).moreItems())), r).toEqual(['prayers', 'new-youth']);
   });
   it('the sheet lists each entry with its entry call; New person uses nyOpen (never a reset)', () => {
     let shown = '';

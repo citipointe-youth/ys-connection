@@ -175,8 +175,8 @@ Role decides RBAC scope; screen usually narrows straight to a symptom-router ent
   host kept for `_busHomeUpdate`), Lifegroup report, Flow steps (not leader), Check-in.
   `_homeCheckinTile` returns '' when `bottomNavItems()` already holds `link-checkin`.
 - **Quad bottom nav** (`_navItemsBase` quad branch, not quad oversight): Home · Students ·
-  Check-in · Connect · More; with Check-in off the middle slot is Trends (operator ruling). More
-  holds Trends, Prayers, Birthdays + modules. Golden: `src/tests/fixtures/baseline-nav.json`
+  Check-in · Connect · Prayers (when on), no More (operator, 2 Jan 2027). With Check-in off the middle
+  slot is New person, else Trends. Golden: `src/tests/fixtures/baseline-nav.json`
   (regenerate with `UPDATE_BASELINE=1`, reviewed diff only).
 - **Quad Trends > Lifegroups** (`_lgQuadView`): shared `_vgGrades()` pick with Fridays; weekly chart
   sums the per-grade `byGrade[].weekly` (lifegroup-stats.service.ts). Weekly = sum of rounded
@@ -322,7 +322,7 @@ Role decides RBAC scope; screen usually narrows straight to a symptom-router ent
 
 ### Student profile modal (`showStudentDetail`)
 
-- **Leader Assignments (already-connected list) shows a scrollbar / gender+grade**: it
+- **Leaders connected (the already-connected list) shows a scrollbar / gender+grade**: it
   shouldn't — that list is meant to be plain/uncapped. The capped ~2.5-row scrollable preview
   belongs on the **"search a leader to assign"** results (`sdLeaderSearch()` → `#sd-llist`,
   class `.leader-assign-list`), which also shouldn't show gender/grade. If these two got

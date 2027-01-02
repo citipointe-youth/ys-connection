@@ -437,8 +437,8 @@
        "label": "Connect"
       },
       {
-       "id": "more",
-       "label": "More"
+       "id": "prayers",
+       "label": "Prayers"
       }
      ],
      "bottomNavItems": [
@@ -446,13 +446,12 @@
       "students",
       "link-checkin",
       "leaders",
-      "more"
+      "prayers"
      ],
      "moreItems": [
-      "trends",
       "prayers",
-      "birthdays",
       "bus",
+      "link-checkin",
       "link-groups",
       "link-flows"
      ],

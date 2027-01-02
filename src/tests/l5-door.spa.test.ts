@@ -1,4 +1,4 @@
-// L5 T12: the door's "+ First time here" button, one-word statuses, the 700 ms double-tap guard and the duplicate toast
+// L5 T12: the door's "+ New person form" button, one-word statuses, the 700 ms double-tap guard and the duplicate toast
 // (CI-X1, CI-B1, CI-Q1-Q4, CI-B6, BK-Q1, BK-Q3). Real door functions, stubbed API.post, fake timers. Fixtures are invented.
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { extractFn, loadFns, loadIndexHtml } from './helpers/extract-fn';
@@ -24,17 +24,17 @@ function door(o: { svc: boolean; online?: boolean }) {
   return f.get() as string;
 }
 
-describe('L5 T12 "+ First time here" (CI-X1, CI-Q2, CI-B1)', () => {
+describe('L5 T12 "+ New person form" (CI-X1, CI-Q2, CI-B1)', () => {
   it('first-time button above search with no service', () => {
-    expect(door({ svc: false })).toContain('+ First time here');
+    expect(door({ svc: false })).toContain('+ New person form');
     const out = door({ svc: true });
-    expect(out.indexOf('+ First time here')).toBeGreaterThan(-1);
-    expect(out.indexOf('+ First time here')).toBeLessThan(out.indexOf('id="lk-search"'));
+    expect(out.indexOf('+ New person form')).toBeGreaterThan(-1);
+    expect(out.indexOf('+ New person form')).toBeLessThan(out.indexOf('id="lk-search"'));
   });
   it('first-time button drawn with the console offline (CI-B1)', () => {
     const out = door({ svc: true, online: false });
     expect(out).toContain('offline');
-    expect(out).toContain('+ First time here');
+    expect(out).toContain('+ New person form');
   });
   it('the services load and its error screen draw it too', () => {
     const f = extractFn(html, 'renderLinkCheckin');

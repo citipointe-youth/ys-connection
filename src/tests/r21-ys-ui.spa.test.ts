@@ -103,10 +103,13 @@ describe('L1-3/L1-extra More, Change password and Check-in', () => {
       expect(ids(nav('oversight', modules).n.moreItems())).toEqual(id === 'new-youth' ? [id, 'import'] : [id, 'import', 'tonight']); // L6 CI-X3
       expect(ids(nav('oversight', modules).n.bottomNavItems())).toContain('more');
     }
-    // T4 (7 Dec): a quad login always has More (Birthdays), so a single screen is never its own tab; l4-nav.spa.test.ts
-    for (const [modules] of cases) expect(ids(nav('quad', modules).n.bottomNavItems())).toContain('more');
+    // 2 Jan 2027: a quad login never has More; the report and Flow steps are Home tiles. New person has no tile, so it is a tab.
+    for (const [modules, id] of cases) {
+      const b = ids(nav('quad', modules).n.bottomNavItems());
+      expect(b).not.toContain('more');
+      if (id === 'link-checkin' || id === 'new-youth') expect(b).toContain(id);
+    }
     expect(nav('admin', { prayers: false, intakeAdmin: 'on' }).n.bottomNavItems().find((i: any) => i.id === 'link-intake')).toMatchObject({ mbl: 'Intake' });
-    expect(nav('quad', { prayers: false, lifegroupReport: 'on' }).n.moreItems().find((i: any) => i.id === 'link-groups')).toMatchObject({ mbl: 'Report' }); // T4: in More now
   });
   it('Check-in on: every login reaches it (tab or More)', () => {
     for (const r of ['admin', 'oversight', 'quad', 'leader']) {
@@ -120,7 +123,7 @@ describe('L1-3/L1-extra More, Change password and Check-in', () => {
 });
 
 describe('L1-4 Setup leader search for Junior/Senior logins', () => {
-  const mk = (role: string, lq = '') => loadFns(['renderConnectView', '_csLeaderQ', '_csLeaderShows'], `
+  const mk = (role: string, lq = '') => loadFns(['renderConnectView', '_chipGrades', '_csLeaderQ', '_csLeaderShows'], `
     function _newYearBanner() { return ''; } function _missingLeadersHtml() { return ''; } /* L6 T15 */ 
     let html = '';
     const _aS = { students: [], allocs: {}, gf: new Set(), df: new Set(), lq: ${JSON.stringify(lq)},

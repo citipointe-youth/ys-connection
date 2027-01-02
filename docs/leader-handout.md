@@ -39,7 +39,7 @@ The phone remembers your name. Each leader uses their own phone.
 
 ## 5. Check-in
 
-1. Select **More** > **Check-in**. On the service day, Home also shows a **Check-in** tile.
+1. Select **Check-in** at the bottom of the screen.
 2. Type a name in the search box.
 3. Select **Check in** next to the person.
 
@@ -47,7 +47,7 @@ The phone remembers your name. Each leader uses their own phone.
 
 **A student does not need a lift**
 
-1. Select **More** > **Drop home**, then **Board**.
+1. On **Home**, select **Drop Home Ministry**, then **Board**.
 2. Select the student.
 3. Select **Not coming tonight**.
 
@@ -62,7 +62,7 @@ You cannot change your car after you save its log.
 
 ## 7. Lifegroup report
 
-1. Select **More** > **Lifegroup report**.
+1. On **Home**, select **Lifegroup report**.
 2. Select your group.
 3. Select **Submit report**. If the week already has a report, select **Add report**.
 4. Under **Who was there**, mark who came.
@@ -97,4 +97,4 @@ Five wrong tries lock the PIN. If it locks, or you forget it, ask your admin for
 
 ## 11. Change your password
 
-Select **More** > **Change password**. The login is shared, so ask your admin first. Then tell the other leaders the new password.
+The login is shared, so only your admin can change the password. Ask your admin.

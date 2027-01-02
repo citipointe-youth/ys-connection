@@ -118,13 +118,16 @@ describe('L4 T7 Students screen', () => {
     ov.f.renderStudentView();
     expect(ov.E.html).toContain("toggleSF('d','female')");
   });
-  it('header: Students, the grade control, the template button and the three views', () => {
+  it('header: Students, the grade control, the template button and the view dropdown between them', () => {
     const { f, E } = mk({ view: 'health', students: [st({})] });
     f.renderStudentView();
     expect(E.html).toContain('>Students<');
     expect(E.html).toContain('GS-students');
     expect(E.html).toContain('aria-label="Message template"');
-    expect([...E.html.matchAll(/onclick="_stuSetView\('(\w+)'\)"/g)].map((m) => m[1])).toEqual(['mine', 'health', 'all']);
+    expect(E.html).toContain('onchange="_stuSetView(this.value)"');
+    expect([...E.html.matchAll(/<option value="(mine|health|all)"( selected)?>/g)].map((m) => m[1] + (m[2] || ''))).toEqual(['mine', 'health selected', 'all']);
+    expect(E.html.indexOf('>Students<')).toBeLessThan(E.html.indexOf('_stuSetView'));
+    expect(E.html.indexOf('_stuSetView')).toBeLessThan(E.html.indexOf('aria-label="Message template"'));
     expect(html).not.toContain('function renderMyStudents');
     expect(html).not.toContain('function renderAtRisk');
   });

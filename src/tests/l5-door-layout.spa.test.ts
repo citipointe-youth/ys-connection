@@ -78,7 +78,7 @@ describe('L5 T13 layout (FL-Q4, IP-X3, LT-Q2, IP-Q1)', () => {
       window: { matchMedia: (q: string) => ({ matches: q.includes('1024') ? wide : q.includes('pointer:fine') ? fine : false }) },
       matchMedia: (q: string) => ({ matches: q.includes('1024') ? wide : q.includes('pointer:fine') ? fine : false }),
       _lkSvc: () => ({ ymd: '2026-12-04' }), _lkSvcLabel: () => 'Fri 4 Dec · Youth Night 6:30 pm', setApp: (h: string) => { out = h; }, shell: (h: string) => h,
-      _lkListHtml: () => '<p>due</p>', _lkDoneHtml: () => '<div class="lk-done">Checked in · 2</div>', _lkFirstTimeBtn: () => '<button>+ First time here</button>',
+      _lkListHtml: () => '<p>due</p>', _lkDoneHtml: () => '<div class="lk-done">Checked in · 2</div>', _lkFirstTimeBtn: () => '<button>+ New person form</button>',
       _lkCapOff: () => false, icS: () => '', _lkPill: () => '',
     };
     withStubs(['_lkPaintDoor', '_lkSearchHtml', '_lkDoorWide', '_lkFine', '_lkPh'], env)._lkPaintDoor();
@@ -91,7 +91,7 @@ describe('L5 T13 layout (FL-Q4, IP-X3, LT-Q2, IP-Q1)', () => {
     expect(narrow).not.toContain('Checked in · 2'); // phone: the Checked in list stays in #lk-list
     const wide = paint(true);
     expect(wide.slice(wide.indexOf('lk-door-side'))).toContain('Checked in · 2');
-    expect(wide.indexOf('+ First time here')).toBeLessThan(wide.indexOf('id="lk-search"'));
+    expect(wide.indexOf('+ New person form')).toBeLessThan(wide.indexOf('id="lk-search"'));
   });
   it('kb strip text', () => {
     const out = paint(false);

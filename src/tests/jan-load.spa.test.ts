@@ -41,7 +41,7 @@ describe('Y11 Home Follow Up', () => {
 async function connect(o: { status?: number; path?: string; stale?: boolean; data?: Record<string, unknown[]> }) {
   const E: any = { o, html: '', failed: new Set<string>() };
   (globalThis as any).__y11c = E;
-  const f = loadFns(['renderConnect', 'loadConnectData', 'renderConnectView', '_csLeaderQ', '_csLeaderShows', '_skel', '_pageNeeds', '_loadFailedNow'], `var __E = globalThis.__y11c;
+  const f = loadFns(['renderConnect', 'loadConnectData', 'renderConnectView', '_chipGrades', '_csLeaderQ', '_csLeaderShows', '_skel', '_pageNeeds', '_loadFailedNow'], `var __E = globalThis.__y11c;
     var CONNECT_PATHS = ${JSON.stringify(PATHS)};
     var S = { page: 'leaders', user: { role: 'admin' } }; var PRAYER_PATHS = [], STUDENTS_PATHS = [], TREND_PATHS = [], IMPORT_PATHS = [], BIRTHDAYS_PATHS = [], ADMIN_PATHS = [];
     var _aS = { students: [], leaders: [], allocs: {}, gf: new Set(), df: new Set(), lq: '', missing: null };
@@ -53,7 +53,7 @@ async function connect(o: { status?: number; path?: string; stale?: boolean; dat
     function _vgActive() { return false; } function _vgGrades() { return []; } function _vgLeaders(l) { return l; } function _vgStudents(s) { return s; }
     function _vgBar() { return ''; } function userGrades() { return [8]; } function _hasAttended() { return true; }
     function quadGrades() { return [7, 8, 9]; } function quadGender() { return null; } function _gradeList() { return [7, 8, 9]; } function _pickByFirst() { return 0; }
-    function helpTip() { return ''; } function esc(s) { return String(s); } function icS() { return ''; } function icEmpty() { return ''; }
+    function L(k) { return k; } function helpTip() { return ''; } function esc(s) { return String(s); } function icS() { return ''; } function icEmpty() { return ''; }
     function _inactiveLeadersHtml() { return ''; } function _syncConnectThumb() {}
     var document = { activeElement: null, querySelectorAll: () => [], getElementById: () => null };`, ['renderConnect']);
   await f.renderConnect();
@@ -96,6 +96,7 @@ describe('Y3 connected means an active leader', () => {
     expect(h).toContain('<div class="stat-v" style="color:var(--ok)">2</div>');
     expect(h).toContain('Students not Connected (1)');
     expect(h).toContain('data-name="ada sample"');
+    expect(h).toMatch(/ada sample[\s\S]{0,400}? · service (\d+\/\d+|-)/); // 2 Jan 2027: youth attendance this term, beside the gender
     // the leader's own card still lists the student who also has an inactive leader
     expect(h.slice(h.indexOf('class="connect-grid"'))).toContain('Bea Sample');
   });

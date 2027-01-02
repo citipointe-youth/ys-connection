@@ -54,7 +54,7 @@
 .stu-card{container-type:inline-size;background:var(--surface);border-radius:var(--r);box-shadow:var(--sh-1);border:1px solid var(--line-2);overflow:clip;margin-bottom:var(--s3)} /* clip, not hidden: hidden makes the card a scroll box and the sticky .stu-hdr never sticks */
 .stu-card>.srow-w+.srow-w{border-top:1px solid var(--line)}
 .srow-w{position:relative}
-.srow{display:grid;grid-template-columns:minmax(0,1fr) 22px 44px 40px 40px;gap:8px;align-items:center;width:100%;min-height:44px;padding:0 0 0 var(--s4);border:0;background:var(--surface);font:inherit;font-size:var(--f-15);color:var(--ink);text-align:left;cursor:pointer;white-space:nowrap;transition:background var(--t-press) var(--ease-out)}
+.srow{display:grid;grid-template-columns:minmax(0,1fr) 22px 44px 40px 68px;gap:8px;align-items:center;width:100%;min-height:44px;padding:0 0 0 var(--s4);border:0;background:var(--surface);font:inherit;font-size:var(--f-15);color:var(--ink);text-align:left;cursor:pointer;white-space:nowrap;transition:background var(--t-press) var(--ease-out)}
 .srow:active{background:var(--surface-2)}
 .srow[aria-current="true"]{background:var(--accent-tint);box-shadow:inset 3px 0 0 var(--accent)}
 /* Item 10: a one-line student row off screen is not styled or laid out until it comes near. 44px is its inside height, so
@@ -62,7 +62,7 @@
    Connect cards vary with their text: always drawn. Skipping clips to the row, so its focus rings are drawn inwards. */
 .srow-w.cv{content-visibility:auto;contain-intrinsic-height:auto 44px}
 .srow-w>button:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
-.srow.two{grid-template-columns:minmax(0,1fr) 40px;min-height:56px;padding-top:var(--s1);padding-bottom:var(--s1)}
+.srow.two{grid-template-columns:minmax(0,1fr) 68px;min-height:56px;padding-top:var(--s1);padding-bottom:var(--s1)}
 .srow.wrap{white-space:normal;min-height:60px;padding-top:var(--s1);padding-bottom:var(--s1)}
 .srow .s-nm{min-width:0;overflow:hidden;text-overflow:ellipsis;font-weight:600;display:block}
 .srow.wrap .s-nm{overflow-wrap:anywhere}
@@ -71,15 +71,16 @@
 .srow .s-n{font-size:var(--f-13);color:var(--ink-2);text-align:right;font-variant-numeric:tabular-nums}
 .srow .s-n.low{color:var(--bad);font-weight:700}
 .srow .s-prev{display:none}
-.srow-ic{position:absolute;right:2px;top:50%;transform:translateY(-50%);width:40px;height:40px;border:0;border-radius:50%;background:transparent;color:var(--accent);display:flex;align-items:center;justify-content:center;cursor:pointer}
+.srow-ic{position:absolute;right:6px;top:50%;transform:translateY(-50%);width:62px;height:32px;padding:0;border:1px solid var(--line-2);border-radius:var(--r-sm);background:var(--surface);color:var(--accent);font:inherit;font-size:var(--f-12);font-weight:600;display:flex;align-items:center;justify-content:center;cursor:pointer}
+.srow-ic::after{content:'';position:absolute;inset:-6px} /* 44px to tap */
 .srow-ic:active{background:var(--surface-2)}
-.stu-hdr{position:sticky;white-space:nowrap;top:var(--hdr-h,0px);z-index:5;height:28px;display:grid;grid-template-columns:minmax(0,1fr) 22px 44px 40px 40px;gap:8px;align-items:center;padding-left:var(--s4);background:var(--surface-2);border-bottom:1px solid var(--line);font-size:var(--f-12);color:var(--ink-2)}
+.stu-hdr{position:sticky;white-space:nowrap;top:var(--hdr-h,0px);z-index:5;height:28px;display:grid;grid-template-columns:minmax(0,1fr) 22px 44px 40px 68px;gap:8px;align-items:center;padding-left:var(--s4);background:var(--surface-2);border-bottom:1px solid var(--line);font-size:var(--f-12);color:var(--ink-2)}
 .stu-hdr button[aria-sort]{border:0;background:none;font:inherit;color:inherit;padding:0;text-align:inherit;cursor:pointer;height:28px}
 .stu-hdr button[aria-sort="ascending"],.stu-hdr button[aria-sort="descending"]{color:var(--ink);font-weight:700}
 .stu-hdr .s-prev{display:none}
 .stu-hdr>*:not(:first-child),.stu-hdr>button[aria-sort]:not(:first-child){text-align:right} /* step-6 screenshot #3: headers over the right-aligned .s-n values */
-@media(min-width:600px){.srow,.stu-hdr{grid-template-columns:minmax(0,1fr) 40px 64px 64px 40px}.srow.two{grid-template-columns:minmax(0,1fr) 40px}}
-@container (min-width:700px){.srow.all,.stu-hdr.all{grid-template-columns:minmax(0,1fr) 40px 64px 64px 64px 64px 40px}.srow.all .s-prev,.stu-hdr.all .s-prev{display:block}}
+@media(min-width:600px){.srow,.stu-hdr{grid-template-columns:minmax(0,1fr) 40px 64px 64px 68px}.srow.two{grid-template-columns:minmax(0,1fr) 68px}}
+@container (min-width:700px){.srow.all,.stu-hdr.all{grid-template-columns:minmax(0,1fr) 40px 64px 64px 64px 64px 68px}.srow.all .s-prev,.stu-hdr.all .s-prev{display:block}}
 .stu-two>.stu-pane{display:none}
 @media(min-width:1024px){
   .stu-two{display:grid;grid-template-columns:minmax(0,1fr) 440px;gap:24px;max-width:1100px;align-items:start}
@@ -109,7 +110,7 @@
 .gs-seg button{min-height:32px;padding:0 12px;border:1px solid var(--line-2);border-radius:999px;background:var(--surface);font:inherit;font-size:var(--f-13);color:var(--ink-2);cursor:pointer}
 .gs-seg button[aria-pressed="true"]{background:var(--accent-tint);border-color:var(--accent);color:var(--accent);font-weight:600}
 .gs-seg.view button{min-height:36px;flex:1 1 0;min-width:max-content;white-space:nowrap}
-.stu-ph{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.stu-ph .ph-title{flex:1}.stu-ph>.gs-seg{flex-basis:100%;order:3;margin:0}
+.stu-ph{display:flex;align-items:center;gap:8px 6px;flex-wrap:wrap}.stu-ph .ph-title+.fs+span{margin-left:auto}.stu-ph>.gs-seg{flex-basis:100%;order:3;margin:0}.stu-ph>.fs{width:auto;flex:1 1 90px;max-width:170px;min-width:0;min-height:36px;padding:4px 20px 4px 8px;background-position:right 6px center;font-size:clamp(13px,calc(18vw - 51.5px),16px)}
 .gs-seg.view{margin-bottom:var(--s3)}
 .fl-lbl{font-size:var(--f-12);font-weight:700;color:var(--ink-2);margin-right:var(--s2)}
 /* L4 END */
@@ -741,9 +742,9 @@ button:focus-visible,.btn:focus-visible,.fc:focus-visible,.tbbtn:focus-visible,.
 
 /* ── BUS MODULE CSS ── */
 .home-tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:8px}.home-tiles>div{display:flex}.home-tiles .bus-tile{flex:1;margin-bottom:0}
-.bus-tile{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--sh-1);padding:10px 8px;min-height:84px;display:flex;flex-direction:column;justify-content:center;text-align:center;align-items:center;gap:4px;margin-bottom:8px;cursor:pointer} /* 14 Nov 2026: more compact, smaller gaps (was 10px 14px, 16px) */
+.bus-tile{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--sh-1);padding:4px 8px;min-height:67px;display:flex;flex-direction:column;justify-content:center;text-align:center;align-items:center;gap:0;margin-bottom:8px;cursor:pointer} /* 14 Nov 2026: more compact, smaller gaps (was 10px 14px, 16px) */
 .bus-tile .bt-ic{width:24px;height:24px;border-radius:8px;background:var(--accent-tint);color:var(--accent-press);display:flex;align-items:center;justify-content:center;flex-shrink:0}
-.bus-tile .bt-label{font-size:13.5px;font-weight:700}
+.bus-tile .bt-label{font-size:13.5px;font-weight:700;line-height:1.2}
 .bus-tile .bt-count{font-size:11.5px;color:var(--ink-2);font-weight:600;text-align:center}
 .bus-head-act{display:flex;align-items:center;gap:6px;flex-shrink:0}
 /* impeccable 2026-10-24 #6: the header row wraps, so the admin's Bus settings gear stays on screen at 390 and 360px. */
@@ -4195,7 +4196,17 @@ function _vgMine() { _vgSet(null); }
 // preview keeps its picks in memory only (_gsMem) and never saves.
 const _gsMem = {};
 function _gsServer() { return !!(S.user && S.user.role === 'quad' && getMyLeaderId()); }
-function _gsScope() { const q = _quadOf(S.user) || _leaderQuad() || null; return q ? quadGrades(q) : _seesAll() ? _gradeList() : []; }
+function _gsAll() { const q = _quadOf(S.user) || _leaderQuad() || null; return q ? quadGrades(q) : _seesAll() ? _gradeList() : []; }
+function _gsScope() { return _chipGrades(_gsAll()); }
+// 2 Jan 2027: no Grade 6 filter button while no Grade 6 student came this term or last. Read from what the screen already
+// loaded (/students; a Student leader has only /trends); nothing loaded yet = show it. Buttons only: All still means everyone.
+function _chipGrades(grades) {
+  if (!grades.includes(6)) return grades;
+  const st = Cache.getStale('/students'), tr = Cache.getStale('/trends');
+  const seen = Array.isArray(st) ? st.some(s => s.grade === 6 && (s.svcAttended > 0 || s.prevSvcAttended > 0 || s.grpAttended > 0 || s.prevGrpAttended > 0))
+    : tr && Array.isArray(tr.byGrade) ? tr.byGrade.some(g => g.grade === 6 && (g.uniqueAttenders > 0 || g.prevUniqueAttenders > 0)) : true;
+  return seen ? grades : grades.filter(g => g !== 6);
+}
 function _gsKey() { return 'yap_grades.' + ((S.user && S.user.id) || ''); }
 // A pick inside the scope; an empty or whole-scope pick is All (null).
 function _gsNorm(grades) {
@@ -4213,7 +4224,7 @@ function _gsLocal() {
 function _gsGrades() { return _gsServer() ? _gsNorm(_vgGrades()) : _gsLocal(); }
 function _gsSet(grades) {
   const g = _gsNorm(grades);
-  if (_gsServer()) return _vgSet(g || _gsScope().slice()); // _vgSet repaints; a preview never saves there either
+  if (_gsServer()) return _vgSet(g || _gsAll().slice()); // _vgSet repaints; a preview never saves there either. All is saved whole, a hidden Grade 6 included
   if (_previewStash) _gsMem[_gsKey()] = g;
   else { try { localStorage.setItem(_gsKey(), JSON.stringify(g)); } catch {} }
   _vgRepaint();
@@ -4361,14 +4372,32 @@ function _callSheetHtml(s) {
   const nm = `${s.firstName || ''} ${s.lastName || ''}`.trim();
   const fn = s.firstName;
   const num = (label, raw, isParent) => raw ? `<div class="li-sub" style="margin-top:8px"><b>${label}</b> ${esc(fmtPhone(raw))}</div>${_callRowHtml(raw, fn, isParent, s.parentName)}` : '';
-  // 7 Dec: Edit phone opens the profile, where each number has its Edit (that sheet knows if this login may edit).
-  const ed = s.dnc ? '' : `<button type="button" class="btn btn-secondary btn-sm" onclick="closeModal();_stuOpen('${s.id}')">Edit phone</button>`;
+  // 2 Jan 2027: the edit happens in this popup (_csEdit), not on the profile.
+  const ed = s.dnc ? '' : `<button type="button" class="btn btn-secondary btn-sm" onclick="_csEdit('${s.id}')">Edit phone number</button>`;
   return `<div style="display:flex;align-items:center;gap:8px;margin-bottom:16px"><div class="mo-title" style="flex:1;margin:0">${esc(nm)}</div>${ed}</div>${dncBanner(s)}`
     + num('Mobile', s.mobile, false) + num('Parent' + (s.parentName ? ' · ' + esc(s.parentName) : ''), s.parentPhone, true);
 }
 function callSheet(id) {
   const s = _stuFind(id);
   if (s && (s.mobile || s.parentPhone)) modal(_callSheetHtml(s), null, { narrow: true });
+}
+// Edit phone number, in the popup: the profile's own numbers, Edit and send (_sdPhonesHtml, _peOpen, _peSend), so who may edit
+// and how it is saved are the server's answer and the profile's path. again = the re-read after a save (no new edit opens).
+async function _csEdit(id, again) {
+  const c = _stuFind(id);
+  await _sheetLoad(`<div class="mo-title">${c ? esc(`${c.firstName || ''} ${c.lastName || ''}`.trim()) : 'Student'}</div>`, async () => {
+    const h = _here(), s = await API.get('/students/' + id), pe = s.phoneEdit;
+    if (!_stillSheet(h)) return ''; // closed meanwhile: never swap the student under another open profile
+    if (_sS.sel) _stuPaneClose(); // the side pane holds the same fields, maybe for another student
+    _sdStudent = s;
+    for (const l of [_sS.students, _sS.mine, Cache.getStale('/students')]) for (const x of Array.isArray(l) ? l : []) if (x && x.id === id) { x.mobile = s.mobile; x.parentPhone = s.parentPhone; }
+    const ok = pe && pe.allowed && pe.elvantoId && !s.dnc;
+    return `${dncBanner(s)}<div id="cs-edit">${ok || s.dnc ? '' : '<p class="lk-sub">This number can only be changed in Elvanto.</p>'}${_sdPhonesHtml(s)}</div>`;
+  }, { narrow: true, gone: "This student isn't available to you." });
+  const s = _sdStudent;
+  if (again || !document.getElementById('cs-edit') || !s || s.id !== id || s.dnc) return;
+  const f = s.mobile || !s.parentPhone ? 'mobile' : 'parentPhone', o = ((s.phoneEdit && s.phoneEdit.open) || {})[f];
+  if (!o || (o.status !== 'pending' && o.status !== 'claimed')) _peOpen(f); // _peOpen checks who may edit
 }
 function phoneLink(raw, firstName, isParent) {
   if (!raw) return '';
@@ -4659,8 +4688,6 @@ const IC = {
   bus:      '<rect x="2" y="6" width="20" height="11" rx="2"/><line x1="2" y1="11" x2="22" y2="11"/><line x1="7" y1="6" x2="7" y2="11"/><line x1="17" y1="6" x2="17" y2="11"/><circle cx="7" cy="19" r="1.8"/><circle cx="17" cy="19" r="1.8"/>',
   msg:      '<path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z"/>',
   phone:    '<path d="M22 16.92v3a2 2 0 01-2.18 2 19.79 19.79 0 01-8.63-3.07 19.5 19.5 0 01-6-6 19.79 19.79 0 01-3.07-8.67A2 2 0 014.11 2h3a2 2 0 012 1.72c.127.96.361 1.903.7 2.81a2 2 0 01-.45 2.11L8.09 9.91a16 16 0 006 6l1.27-1.27a2 2 0 012.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0122 16.92z"/>',
-  // Step 7 HC-?1: the ruled call-or-message glyph (a smaller handset with a message bubble), for the student row icon.
-  phoneMsg: '<g transform="translate(0 4) scale(.8)"><path d="M22 16.92v3a2 2 0 01-2.18 2 19.79 19.79 0 01-8.63-3.07 19.5 19.5 0 01-6-6 19.79 19.79 0 01-3.07-8.67A2 2 0 014.11 2h3a2 2 0 012 1.72c.127.96.361 1.903.7 2.81a2 2 0 01-.45 2.11L8.09 9.91a16 16 0 006 6l1.27-1.27a2 2 0 012.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0122 16.92z"/></g><path d="M14 2h7.5a1 1 0 011 1v5a1 1 0 01-1 1H17l-3 2.5V3a1 1 0 011-1z"/>',
   pin:      '<path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0118 0z"/><circle cx="12" cy="10" r="3"/>',
   map:      '<polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"/><line x1="8" y1="2" x2="8" y2="18"/><line x1="16" y1="6" x2="16" y2="22"/>',
   route:    '<circle cx="6" cy="19" r="2"/><circle cx="18" cy="5" r="2"/><path d="M8 19h5a4 4 0 004-4V9a4 4 0 00-4-4H8"/>',
@@ -4695,22 +4722,19 @@ function _navClick(it) { return it.action || "go('" + it.id + "')"; }
 // The More menu (2026-10-12): the modules this login can use right now, in a sheet at the bottom of the
 // screen. Later: service check-in, lifegroup report. Each entry has its page id and its entry call.
 function moreItems() {
-  // T4 (7 Dec): a Junior/Senior login (role quad, not quad oversight) has Check-in in the bar, so Trends moves into More
-  // (when Check-in is off, Trends takes the bar slot instead); Birthdays always lives here.
-  const isQuad = !!(S.user && S.user.role === 'quad');
-  const xs = isQuad && _linkOn('checkin') ? [{ id:'trends', ic:'chart', label:'Trends', open:"go('trends')" }] : [];
+  // 2 Jan 2027: a Junior/Senior login (role quad, not quad oversight) has no More; all it held is on Home or in the bar.
+  const xs = [];
   if (_prayersOn()) xs.push({ id:'prayers', ic:'pray', label:'Prayers', open:"go('prayers')" });
-  if (isQuad) xs.push({ id:'birthdays', ic:'cake', label:'Upcoming Birthdays', open:"go('birthdays')" });
   if (_busOn()) xs.push({ id:'bus', ic:'bus', label:L('busMinistry'), open:"go('bus')" });
   if ((((S.settings && S.settings.ministryConfig) || {}).modules || {}).notices === 'on' && S.user && ['admin', 'oversight'].includes(S.user.role)) xs.push({ id:'notices', ic:'bell', label:'Notices', mbl:'Notices', open:"go('notices')" });
   // Inline like Notices (not _icOn()), so the many tests that extract moreItems alone keep working; _icOn() is the same rule.
   if ((((S.settings && S.settings.ministryConfig) || {}).modules || {}).idChecks === 'on' && S.user && ['admin', 'oversight'].includes(S.user.role)) xs.push({ id:'idchecks', ic:'id', label:'Leaders Discipleship', mbl:'Leaders Discipleship', open:"go('idchecks')" });
   // nyOpen never wipes a send that is still in flight.
-  // L5 CI-X1: with Check-in on, New person is reached from the door ("+ First time here"), not More.
+  // L5 CI-X1: with Check-in on, New person is reached from the door ("+ New person form"), not More.
   if (_nyOn() && !_linkOn('checkin')) xs.push({ id:'new-youth', ic:'plus', label:'New person', open:'nyOpen()' });
   /*LINK*/ {
     const r = S.user && S.user.role;
-    if (_linkOn('checkin') && !isQuad) xs.push({ id:'link-checkin', ic:'check', label:'Check-in', mbl:'Check-in', open:"go('link-checkin')" });
+    if (_linkOn('checkin')) xs.push({ id:'link-checkin', ic:'check', label:'Check-in', mbl:'Check-in', open:"go('link-checkin')" });
     // A Student leader has no Lifegroup report (ruling 2026-12-17).
     if (r !== 'leader' && _linkOn('lifegroupReport')) xs.push({ id:'link-groups', ic:'clipboard', label:'Lifegroup report', mbl:'Report', open:"go('link-groups')" });
     if (r !== 'leader' && _linkOn('flows')) xs.push({ id:'link-flows', ic:'target', label:'Flow steps', mbl:'Flows', open:"go('link-flows')" });
@@ -4728,7 +4752,8 @@ function _navSlots(u) {
   const more = moreItems();
   // Y5: a junior leader has no Setup page, so More (with Change password) is always there; r22 U1: an oversight's More always holds Import.
   const nu = (u || S.user) || {}; // quad oversight has no Import, so More only with 2+ modules (IA-80)
-  const pw = nu.role === 'quad' || (nu.role === 'oversight' && _seesAll(nu)); // T4: a quad login always has More
+  const pw = nu.role === 'oversight' && _seesAll(nu);
+  if (nu.role === 'quad') return _navItemsBase(u); // no More (2 Jan 2027)
   return _navItemsBase(u).map(it => {
     if (it.id !== 'prayers') return it;
     if (more.length >= 2 || pw) return { id:'more', ic:'grid', label:'More', mbl:'More', action:'openMore()' };
@@ -4769,17 +4794,18 @@ function _navItemsBase(u = S.user) {
   ];
   // Quad (Junior/Senior, 2026-10-14): the grade nav with My Connections where Trends was (Trends is the Home
   // hero pill). Student Search stays a quick action (grade logins have none).
-  // T4 (7 Dec): Home | Students | Check-in | Connect | More (the 'prayers' item is the More slot, _navSlots). With Check-in
-  // off the middle slot is Trends. More holds Trends (when Check-in is in the bar), Prayers, Birthdays and the modules.
+  // 2 Jan 2027: Home | Students | Check-in | Connect | Prayers (when on), no More: Trends, Birthdays, Drop home, the report and
+  // Flow steps are on Home. With Check-in off the middle slot is New person (its only way in), or Trends.
   if (u.role === 'quad') {
     const ci = _linkOn('checkin');
     return [
       { id:'home',       ic:'home',     label:'Home',              mbl:'Home' },
       { id:'students',   ic:'users',    label:'Students',          mbl:'Students' },
       ci ? { id:'link-checkin', ic:'check', label:'Check-in',     mbl:'Check-in' }
+         : _nyOn() ? { id:'new-youth', ic:'plus', label:'New person', mbl:'New person', action:'nyOpen()' }
          : { id:'trends',       ic:'chart', label:'Trends',       mbl:'Trends' },
       { id:'leaders',    ic:'arrr',     label:'Connect',           mbl:'Connect' },
-      { id:'prayers',    ic:'pray',     label:'Prayers',           mbl:'Prayers' }, // becomes More in _navSlots
+      ...(_prayersOn() ? [{ id:'prayers', ic:'pray', label:'Prayers', mbl:'Prayers' }] : []),
     ];
   }
   // Admin: Home | Health | Prayers | Setup | Admin (2026-07-23: Admin replaced
@@ -5724,7 +5750,7 @@ function _homeHeroHtml(u, quad, n, lifegroupsOn) {
   const hasPrev = n.pSvcTot > 0 || n.pGrpTot > 0;
   body += `<div style="display:flex;align-items:center;justify-content:space-between;margin-top:2px;max-width:420px">`
     + (hasPrev ? `<button type="button" onclick="_toggleHomePrev()" style="${hb}"><span id="home-prev-chev" style="display:inline-block">›</span> Prev term</button>` : '<span></span>')
-    + `<button type="button" class="home-trends" onclick="go('trends')" style="${hb}">Trends ›</button></div>`;
+    + `<button type="button" class="home-trends" onclick="go('trends')" style="${hb};border:1px solid rgba(255,255,255,.55);border-radius:var(--r-sm);padding:4px 12px">Trends ›</button></div>`;
   if (hasPrev) {
     body += `<div id="home-prev-body" style="display:none"><table style="width:100%;max-width:420px;border-collapse:collapse;table-layout:fixed">${head('Prev term')}<tbody>`
       + (n.pSvcTot > 0 ? row(esc(L('service')), v(n.pSvcUniq), v(n.pSvcAvg)) : '') + (lifegroupsOn && n.pGrpTot > 0 ? row(esc(L('smallGroupPlural')), v(n.pGrpUniq), v(n.pGrpAvg)) : '') + '</tbody></table></div>';
@@ -5828,13 +5854,13 @@ async function _renderHomeInner(stale, fromCache) {
   if (!quad) body += nn + followup + np + attn;
   if (quad) {
     // T5: one column on a phone = Follow Up, New people, Needs attention, Birthdays, Attendance by grade; from 1024 the left column holds the first three, the right the last two (Y-?5 B).
-    const grades = _hQuadGrades(quad).filter(g => !gs || gs.includes(g));
+    const grades = _hQuadGrades(quad);
     const bdays = _scopedWeeklyBirthdays(sc);
     body += `<div class="home-grid"><div>${nn}${followup}${np}${attn}</div><div>`
       + `<div class="home-bd">${_followupListHtml('Birthdays this week', bdays, 'No birthdays this week', null, true)}`
       // IA-105: Upcoming Birthdays is past the bottom 5 for quad and quad oversight, so phones reach it from here.
-      + `<button type="button" class="btn btn-ghost btn-sm" style="width:100%;margin-top:0" onclick="go('birthdays')">See all</button></div>${_homeAttTbl(sc, trends, lgStats, grades, lifegroupsOn)}</div></div>`;
-    const vg = (stats && stats.byGrade || []).filter(g => g.totalStudents > 0 && (!gs || gs.includes(g.grade)));
+      + `<button type="button" class="btn btn-sm btn-full" style="background:var(--surface);border:1px solid var(--line-2);color:var(--ink)" onclick="go('birthdays')">See all birthdays</button></div>${gs ? '' : _homeAttTbl(sc, trends, lgStats, grades, lifegroupsOn)}</div></div>`; // 2 Jan 2027: both by-grade cards show on All only
+    const vg = gs ? [] : (stats && stats.byGrade || []).filter(g => g.totalStudents > 0);
     if (_cohorted() && vg.length) {
       body += '<div class="sh" role="heading" aria-level="2" aria-label="Connection by grade">Connection by grade ' + connTip + '</div><div class="card" style="padding:8px 12px">';
       for (const g of vg) {
@@ -6475,7 +6501,7 @@ function renderConnectView() {
     : _seesAll(u) ? _gradeList() : [];
   const showGender = _seesAll(u);
   const showSearch = showGender || !!_quadOf(u); // r21 L1: Junior/Senior logins get the same leader search
-  const gChips = fGrades.map(g =>
+  const gChips = fGrades.filter(g => gf.has(g) || _chipGrades(fGrades).includes(g)).map(g =>
     `<button class="fc ${gf.has(g)?'on':''}" onclick="toggleAF('g',${g})" aria-pressed="${gf.has(g)}">${g}</button>`
   ).join('');
   const dChips = showGender ? ['male','female'].map(g =>
@@ -6490,7 +6516,7 @@ function renderConnectView() {
     .sort((a, b) => (a.grade || 0) - (b.grade || 0) || _pickByFirst(a, b));
   const unallocList = unallocated.length
     ? unallocated.map(s => `<div class="cs-un-row" data-name="${esc((s.firstName + ' ' + s.lastName).toLowerCase())}" style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 0;border-top:1px solid var(--line);font-size:var(--f-13)">
-        <div>${esc(s.firstName)} ${esc(s.lastName)} <span style="color:var(--ink-2);font-size:var(--f-12)">Gr ${s.grade || '—'} · ${s.gender}</span></div>
+        <div>${esc(s.firstName)} ${esc(s.lastName)} <span style="color:var(--ink-2);font-size:var(--f-12)">Gr ${s.grade || '—'} · ${s.gender} · ${esc(L('service'))} ${s.svcTotal > 0 ? `${s.svcAttended}/${s.svcTotal}` : '-'}</span></div>
         <button class="btn btn-ghost btn-sm" style="padding:4px 6px;background:var(--accent-tint);color:var(--accent-press);flex:none" onclick="showStudentDetail('${s.id}')" aria-label="View profile for ${esc(s.firstName)} ${esc(s.lastName)}">Profile</button>
       </div>`).join('')
     : `<div style="font-size:var(--f-13);color:var(--ink-3);padding:6px 0">Everyone is allocated!</div>`;
@@ -6974,7 +7000,7 @@ async function renderUpcomingBirthdays() {
     body += `<div style="display:flex;gap:8px;margin-bottom:12px">
       <select class="fs" style="flex:1" onchange="setBdayFilter('grade', this.value ? Number(this.value) : null)">
         <option value="">All grades</option>
-        ${_gradeList().map(g => `<option value="${g}" ${_bdayFilter.grade === g ? 'selected' : ''}>Grade ${g}</option>`).join('')}
+        ${_gradeList().filter(g => _bdayFilter.grade === g || _chipGrades(_gradeList()).includes(g)).map(g => `<option value="${g}" ${_bdayFilter.grade === g ? 'selected' : ''}>Grade ${g}</option>`).join('')}
       </select>
       <select class="fs" style="flex:1" onchange="setBdayFilter('gender', this.value || null)">
         <option value="">All genders</option>
@@ -7224,7 +7250,7 @@ function _prayersHtml(list) {
   // gender (the shared grade scope, _gsScope).
   const prGrades = _quadOf(u) ? quadGrades(u.quad) : _gradeList();
   const prGenders = _seesAll(u) ? ['male', 'female'] : [];
-  const gChips = prGrades.map(g => `<button class="fc ${_prayerFilter.grade == g ? 'on' : ''}" onclick="setPrayerFilter('grade',${g})">${g}</button>`).join('');
+  const gChips = prGrades.filter(g => _prayerFilter.grade == g || _chipGrades(prGrades).includes(g)).map(g => `<button class="fc ${_prayerFilter.grade == g ? 'on' : ''}" onclick="setPrayerFilter('grade',${g})">${g}</button>`).join('');
   const dChips = prGenders.map(g => `<button class="fc ${_prayerFilter.gender === g ? 'on' : ''}" onclick="setPrayerFilter('gender','${g}')">${g.charAt(0).toUpperCase() + g.slice(1)}</button>`).join('');
   let filterHtml = '';
   if (vgOn) filterHtml += _vgBar();
@@ -7475,7 +7501,7 @@ function studentRow(s, mode, opts) {
   const sr = (w, a, t, tr) => t > 0 ? `${w} ${a} of ${t}${tr ? ', ' + tr : ''}` : `${w} none`;
   const label = [name, s.dnc ? 'Do not contact' : '', sr(svc, s.svcAttended, s.svcTotal, sTr), lg ? sr(lgW, s.grpAttended, s.grpTotal, gTr) : ''].filter(Boolean).join(', ');
   const nm = `${_contactDot(s.contact)}${esc(name)}${_isBirthdayInWeek(s.dateOfBirth, new Date()) ? `<span aria-label="Birthday this week" role="img">${icS('cake')}</span>` : ''}${dncChip(s)}`;
-  const wrap = name.length > 22 ? ' wrap' : '';
+  const wrap = name.length > 16 ? ' wrap' : ''; // 16: the Call/text button leaves a phone that much
   let inner, cls, cv = ''; // item 10: ' cv' = a row of known height (see the CSS)
   if (mode === 'line') {
     cls = 'srow' + (o.all ? ' all' : '') + wrap;
@@ -7491,7 +7517,7 @@ function studentRow(s, mode, opts) {
     cls = 'srow two' + wrap;
     inner = `<span class="s-nm"><span class="s-t">${nm}</span><span class="s-sub">${esc(sub)}</span></span><span></span>`;
   }
-  const ic = (s.mobile || s.parentPhone) ? `<button type="button" class="srow-ic" aria-label="Call or message ${esc(name)}" onclick="event.stopPropagation();callSheet('${id}')">${icS('phoneMsg')}</button>` : '';
+  const ic = (s.mobile || s.parentPhone) ? `<button type="button" class="srow-ic" aria-label="Call/text ${esc(name)}" onclick="event.stopPropagation();callSheet('${id}')">Call/text</button>` : '';
   return `<div class="srow-w${cv}"><button type="button" class="${cls}" data-sid="${id}"${o.sel ? ' aria-current="true"' : ''} aria-label="${esc(label)}" onclick="_stuOpen('${id}')">${inner}</button>${ic}</div>`;
 }
 // One .stu-card. The All list ('line') starts with the sort strip (LT-B3); Gr hides when one grade is picked, LG
@@ -7686,9 +7712,8 @@ function _stuResultsHtml() {
 function _stuCount() { return _stuView() === 'all' ? `${_visStudents().length} of ${_stuSearchable().filter(_hasAttended).length}` : ''; }
 function renderStudentView() {
   const u = S.user, v = _stuView();
-  const seg = (k, label) => `<button type="button" aria-pressed="${v === k}" onclick="_stuSetView('${k}')">${label}</button>`;
-  let body = `<div class="ph stu-ph"><div class="ph-title" role="heading" aria-level="1">Students</div><span>${_smsTplBtn()}</span>${_gsBar('students')}</div>
-    <div class="gs-seg view" role="group" aria-label="View">${seg('mine', 'My connections')}${seg('health', 'Health')}${seg('all', 'All')}</div>`;
+  const opt = (k, label) => `<option value="${k}"${v === k ? ' selected' : ''}>${label}</option>`;
+  let body = `<div class="ph stu-ph"><div class="ph-title" role="heading" aria-level="1">Students</div><select class="fs" aria-label="View" onchange="_stuSetView(this.value)">${opt('mine', 'My connections')}${opt('health', 'Health')}${opt('all', 'All')}</select><span>${_smsTplBtn()}</span>${_gsBar('students')}</div>`;
   if (v === 'mine' && u.role !== 'leader') {
     const leaders = Cache.getStale('/leaders') || [], cur = _stuLeaderId();
     body += `<div class="fg"><label class="fl" for="stu-showing">Showing</label><select class="fs" id="stu-showing" onchange="_stuShow(this.value)"><option value="">Pick a leader</option>${leaders.map(l => `<option value="${esc(l.id)}"${l.id === cur ? ' selected' : ''}>${esc(l.fullName)}</option>`).join('')}</select></div>`;
@@ -7856,7 +7881,7 @@ async function _pePoll(P) {
 // locked, L2 N2) loses the number and Edit at once. Only while that profile is still the one on screen.
 function _peReRead(P) {
   Cache.del('/students/' + P.sid);
-  if (_sdStudent && _sdStudent.id === P.sid && document.getElementById('pe-st-' + P.field)) _stuOpen(P.sid);
+  if (_sdStudent && _sdStudent.id === P.sid && document.getElementById('pe-st-' + P.field)) { if (document.getElementById('cs-edit')) _csEdit(P.sid, true); else _stuOpen(P.sid); }
 }
 function _sdChange(sid) {
   const el = document.getElementById('sd-chg'); if (!el) return;
@@ -7902,7 +7927,7 @@ function _sdBodyHtml(s, myAllocs, two, chgOpen, inPane) {
       </div>
     </div>
 
-    ${two ? '</div><div>' : ''}<div class="sh">Leader assignments</div>
+    ${two ? '</div><div>' : ''}<div class="sh">Leaders connected</div>
     <div style="margin-bottom:${canEdit?'8px':'14px'}">${assignedHtml}</div>
     ${canEdit ? `<div id="sd-chg"${chgOpen ? '' : ' hidden'}><input id="sd-lq" aria-label="Search a leader to assign" placeholder="Search a leader to assign…" oninput="sdLeaderSearch('${s.id}')" style="width:100%;box-sizing:border-box;padding:8px 10px;border:1px solid var(--line);border-radius:8px;margin:8px 0 6px;font-size:var(--f-13)">
     <div class="connect-students-wrap" style="margin-bottom:14px"><div id="sd-llist" class="leader-assign-list" onscroll="_syncConnectThumb(this)"></div><div class="connect-students-track"><div class="connect-students-thumb"></div></div></div></div>` : ''}
@@ -14323,9 +14348,9 @@ async function renderLinkCheckin() {
 }
 // L5 CI-X1 / CI-B1: New person lives on the door, above the search, whatever the service or console state.
 function _lkFirstTimeBtn() {
-  return _nyOn() ? `<button type="button" class="btn btn-secondary btn-full lk-mb lk-first" onclick="nyOpen()">+ First time here</button>` : '';
+  return _nyOn() ? `<button type="button" class="btn btn-secondary btn-full lk-mb lk-first" onclick="nyOpen()">+ New person form</button>` : '';
 }
-// CI-R6: "Request drop home", under "+ First time here", for every login on Check-in while Bus is on. It opens a name
+// CI-R6: "Request drop home", under "+ New person form", for every login on Check-in while Bus is on. It opens a name
 // search in a sheet; a pick goes to the one address sheet (S1, _busAddrConfirm). Someone not checked in is offered
 // the check-in first. No per-row Lift button on the door list.
 function _lkDropHomeBtn() {

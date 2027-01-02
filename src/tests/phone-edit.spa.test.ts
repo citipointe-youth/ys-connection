@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { extractFn, loadIndexHtml } from './helpers/extract-fn';
 
-const FNS = ['esc', '_stHtml', '_sdPhonesHtml', '_peSlotHtml', '_peWords', '_peValid', '_peOpen', '_peCancel', '_peSend', '_pePoll', '_peDraw', '_peReRead'];
+const FNS = ['esc', '_stHtml', '_sdPhonesHtml', '_peSlotHtml', '_peWords', '_peValid', '_peOpen', '_peCancel', '_peSend', '_pePoll', '_peDraw', '_peReRead', '_csEdit', 'dncBanner'];
 const EID = '11111111-2222-4333-8444-555555555555';
 // Like loadFns, with the test's own stubs: storage writes land in T.store, so a test can prove nothing holds the digits.
 function harness(o: { online?: boolean; post?: (p: string, b: any) => Promise<any>; acts?: any[][] } = {}) {
@@ -23,11 +23,20 @@ function harness(o: { online?: boolean; post?: (p: string, b: any) => Promise<an
     var localStorage = { setItem: (k, v) => { T.store[k] = String(v); }, getItem: (k) => T.store[k] ?? null, removeItem: (k) => { delete T.store[k]; } };
     var sessionStorage = localStorage;
     function _stuOpen(id) { T.opened.push(id); }
+    var _sS = { sel: null, students: [], mine: [] };
+    function icS() { return ''; }
+    function _stuFind() { return _sS.students[0] || null; }
+    function _stuPaneClose() { T.paneClosed = (T.paneClosed || 0) + 1; _sS.sel = null; }
+    function _here() { return T.sheet; }
+    function _stillSheet(h) { return h === T.sheet; }
+    async function _sheetLoad(head, load) { T.sheet = {}; const h = T.sheet, html = await load(); if (h !== T.sheet) return; T.html = head + html; T.els = {}; for (const m of T.html.matchAll(/id="([^"]+)"/g)) T.els[m[1]] = { innerHTML: '', value: '', focus() {} }; }
+    API.get = async (p) => { T.gets = (T.gets || []).concat(p); return T.profile(p); };
+    Cache.getStale = () => null;
     function _lkUuid() { return 'act-1'; }
     function fmtPhone(p) { return 'F' + p; }
     function _lkTime() { return ''; }
     ${body}
-    return { ${FNS.join(', ')}, S, getPE: () => _PE, setStu: (v) => { _sdStudent = v; } };
+    return { ${FNS.join(', ')}, S, sS: _sS, getPE: () => _PE, getStu: () => _sdStudent, setStu: (v) => { _sdStudent = v; } };
   `)();
   return { f, T };
 }
@@ -219,5 +228,55 @@ describe('L2-SPA T4 storage and logout (Review Focus 1)', () => {
   });
   it('sign-out clears _PE (step-6 I-1: in the drop both paths share)', () => {
     expect(extractFn(loadIndexHtml(), '_viewDrop')).toContain('_PE = null');
+  });
+});
+
+describe('2 Jan 2027: Edit phone number edits in the call/text popup, through the same path', () => {
+  const open = async (profile: any) => { const h = harness(); h.T.profile = () => profile; await h.f._csEdit('s1'); return h; };
+  it('opens with the mobile box ready; the send is the profile\'s own post', async () => {
+    const h = await open(STU());
+    expect(h.f.getPE()).toMatchObject({ sid: 's1', eid: EID, field: 'mobile', state: 'edit' });
+    expect(h.T.html).toContain('data-f="parentPhone"'); // the parent's number has its own Edit
+    h.T.els['pe-in'] = { value: '0400 000 099', focus() {} };
+    await Promise.race([h.f._peSend(), Promise.resolve()]);
+    expect(h.T.posts).toHaveLength(1);
+    expect(h.T.posts[0][1].items[0]).toMatchObject({ type: 'phoneEdit', payload: { personId: EID, field: 'mobile' }, note: '0400 000 099' });
+  });
+  it('only a parent number: that box opens', async () => expect((await open(STU(undefined, { mobile: null }))).f.getPE().field).toBe('parentPhone'));
+  it('a login or student the server refuses gets no box, and is told', async () => {
+    for (const p of [STU({ allowed: false, elvantoId: null, open: {} }), STU(null)]) {
+      const h = await open(p);
+      expect(h.f.getPE()).toBeNull();
+      expect(h.T.html).toContain('only be changed in Elvanto');
+      expect(h.T.html).not.toContain('_peOpen');
+    }
+  });
+  it('do not contact: the banner, no box', async () => {
+    const h = await open(STU(undefined, { dnc: true, mobile: null, parentPhone: null }));
+    expect(h.f.getPE()).toBeNull();
+    expect(h.T.html).toContain('Do not contact');
+  });
+  it('an edit already on its way opens no second one', async () => expect((await open(STU({ allowed: true, elvantoId: EID, open: { mobile: { id: 'a', status: 'pending' } } }))).f.getPE()).toBeNull());
+  it('a reply after the popup was closed never swaps the student under another profile', async () => {
+    const h = harness(); let go: any; h.T.profile = () => new Promise((ok) => { go = ok; });
+    const other = STU(undefined, { id: 's2' }); h.f.setStu(other);
+    const p = h.f._csEdit('s1'); h.T.sheet = {}; go(STU()); await p;
+    expect(h.f.getStu()).toBe(other);
+    expect(h.f.getPE()).toBeNull();
+  });
+  it('the side pane closes first, and the list shows the new number', async () => {
+    const h = harness(); h.T.profile = () => STU(undefined, { mobile: '0400000077' });
+    h.f.sS.sel = 's2'; h.f.sS.students.push({ id: 's1', mobile: '0400000011' });
+    await h.f._csEdit('s1');
+    expect(h.T.paneClosed).toBe(1);
+    expect(h.f.sS.students[0].mobile).toBe('0400000077');
+  });
+  it('a final status re-reads the popup, not the profile, and opens no new edit', async () => {
+    const h = await open(STU());
+    const P = h.f.getPE(); P.state = 'sent';
+    h.f._peReRead(P); await new Promise((ok) => setTimeout(ok, 0));
+    expect(h.T.opened).toEqual([]);
+    expect(h.T.gets).toHaveLength(2);
+    expect(h.f.getPE().state).toBe('sent');
   });
 });

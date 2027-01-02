@@ -30,14 +30,13 @@ describe('L4 T4 studentRow', () => {
     expect(h).not.toContain('<table');
     expect(h).not.toContain('View');
   });
-  it('row is a button + separate icon with aria-label', () => {
+  it('row is a button + a separate Call/text button', () => {
     const f = mk();
     const h = f.studentRow(f.st({}), 'line');
     expect(h).toMatch(/<button type="button" class="srow[^"]*"[^>]*onclick="_stuOpen\('s1'\)"/);
-    expect(h).toContain('<button type="button" class="srow-ic" aria-label="Call or message Sample Dummyton" onclick="event.stopPropagation();callSheet(\'s1\')"');
+    expect(h).toContain('<button type="button" class="srow-ic" aria-label="Call/text Sample Dummyton" onclick="event.stopPropagation();callSheet(\'s1\')"');
     expect(h.indexOf('srow-ic')).toBeGreaterThan(h.indexOf('</button>')); // a sibling, never nested
-    expect(h).toContain('<svg data-ic="phoneMsg">'); // step 7 HC-?1: the ruled phone-with-message icon
-    expect(loadIndexHtml()).toMatch(/\n  phoneMsg: +'<g /);
+    expect(h).toContain('>Call/text</button>'); // 2 Jan 2027: words, not the phone icon
     expect(f.studentRow(f.st({ mobile: null, parentPhone: null }), 'line')).not.toContain('srow-ic');
   });
   it('no DOB', () => {

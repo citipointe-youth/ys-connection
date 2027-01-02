@@ -157,7 +157,7 @@ describe('T4 no grade login', () => {
     expect(gradeHitsOutside(HOME_VIEW)).toEqual([]);
   });
   it('an unknown role (a stored grade row) draws no nav', () => {
-    const f = loadFns(['_navItemsBase'], 'var S = { settings: null }; var _linkOn = () => false;');
+    const f = loadFns(['_navItemsBase'], 'var S = { settings: null }; var _linkOn = () => false, _nyOn = () => false, _prayersOn = () => true;');
     expect(f._navItemsBase({ role: 'grade', grades: [9] })).toEqual([]);
     expect(f._navItemsBase(QUAD_B).length).toBeGreaterThan(0);
   });
@@ -203,14 +203,14 @@ describe('T5 scope', () => {
     const hg = new Function(`${env({ ...QO_G, id: 'u1' })} ${extractFn(HTML, 'quadGrades')}
       var localStorage = { getItem: () => '[8]' }; var _previewStash = null; var _gsMem = {}; function getMyLeaderId() { return 'L1'; }
       function _gradeList() { return [7, 8, 9, 10, 11, 12]; } function _vgGrades() { return null; }
-      ${['_gsServer', '_gsScope', '_leaderQuad', '_gsKey', '_gsNorm', '_gsLocal', '_gsGrades'].map((n) => extractFn(HTML, n)).join(';')} return _gsGrades();`)();
+      ${['_gsServer', '_gsAll', '_gsScope', '_chipGrades', '_leaderQuad', '_gsKey', '_gsNorm', '_gsLocal', '_gsGrades'].map((n) => extractFn(HTML, n)).join(';')} return _gsGrades();`)();
     expect(hg).toEqual([8]);
   });
   const prayers = (u: any, vgOn: boolean) => new Function(`${env(u)}
     var _prayerCache = [], _prayerFilter = {}, _vgActive = () => ${vgOn}, _vgBar = () => 'VGBAR', _vgPrayers = (l) => l, _vgGrades = () => null;
     var _prayerPassesFilter = () => true, _prayerSection = () => '', _prayerGroupsHtml = () => '', icS = () => '', icEmpty = () => '';
     function _gradeList() { return [7,8,9,10,11,12]; }
-    ${extractFn(HTML, 'quadGrades')} ${extractFn(HTML, '_prayersHtml')} return _prayersHtml([{ id: 'p1', status: 'open' }]);`)();
+    ${extractFn(HTML, 'quadGrades')} function _chipGrades(g) { return g; } ${extractFn(HTML, '_prayersHtml')} return _prayersHtml([{ id: 'p1', status: 'open' }]);`)();
   it('Prayers: quad oversight gets its quad grades and no gender chips', () => {
     const h = prayers(QO_G, false);
     expect(h).toContain("setPrayerFilter('grade',9)");
@@ -256,7 +256,7 @@ describe('T6 ticked leaders', () => {
     let out = '';
     new Function('cap', `var S = { user: ${JSON.stringify(u)}, settings: null }; ${BANDS} ${stubs}
       var _aS = { students: ${JSON.stringify(STUDENTS)}, leaders: ${JSON.stringify(LEADERS)}, allocs: { s1: ['B'] }, gf: new Set(), df: new Set() };
-      var setApp = cap; var _cohortModel = () => 'grades-quads'; /* L6 T10 */ function _newYearBanner() { return ''; } function _missingLeadersHtml() { return ''; } function _csLeaderShows() { return true; } /* L6 T15 */ ${extractFn(HTML, 'renderConnectView')} renderConnectView();`)((h: string) => { out = h; });
+      var setApp = cap; var _cohortModel = () => 'grades-quads'; /* L6 T10 */ function _newYearBanner() { return ''; } function _missingLeadersHtml() { return ''; } function _csLeaderShows() { return true; } /* L6 T15 */ function _chipGrades(g) { return g; } ${extractFn(HTML, 'renderConnectView')} renderConnectView();`)((h: string) => { out = h; });
     return out;
   };
   it('quad oversight: in-quad and blank leaders editable, a ticked senior leader read-only (IA-78, IA-96)', () => {

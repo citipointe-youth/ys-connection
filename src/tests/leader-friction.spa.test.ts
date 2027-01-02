@@ -224,7 +224,7 @@ describe('2026-12-17 ruling: a Student leader has no More button (Home, Students
   });
   it('the other roles keep their nav (Setup has Change Password): plain Prayers tab with only Prayers', () => {
     for (const r of ['grade', 'admin']) expect(nav(r, {}).n.navItems().map((i: any) => i.id), r).not.toContain('more');
-    expect(nav('quad', {}).n.navItems().map((i: any) => i.id)).toContain('more'); // T4: a quad login always gets More
+    expect(nav('quad', {}).n.navItems().map((i: any) => i.id)).not.toContain('more'); // 2 Jan 2027: a quad login never gets More
     // r22 U1 (operator): an oversight always gets More, which always holds Import.
     expect(nav('oversight', {}).n.navItems().map((i: any) => i.id)).toContain('more');
   });

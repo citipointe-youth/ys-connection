@@ -207,7 +207,7 @@ describe('B-14 signed-in list, student row, new person host (CI-R5, CI-R7)', () 
 });
 
 describe('B-15 Request drop home (CI-R6, CI-10)', () => {
-  it('the button shows when Bus is on and a service is picked; under + First time here; the door row has no Lift button', () => {
+  it('the button shows when Bus is on and a service is picked; under + New person form; the door row has no Lift button', () => {
     const f = loadFns(['_lkDropHomeBtn'], `var _busOn = () => globalThis.__bus; var _lkSvc = () => ({ ymd: 'x' });`);
     (globalThis as any).__bus = true;
     expect(f._lkDropHomeBtn()).toContain('Request drop home');
