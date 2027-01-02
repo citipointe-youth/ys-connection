@@ -193,7 +193,7 @@ describe('F1.1 _lkStatusText (contract §5.3 / §5.4 word for word)', () => {
       'assignee-needed': "Pick who gets the next step, or Elvanto's usual pick, then Complete again.",
       'ambiguous-first-timer': 'Two new people have this name. Check in on the kiosk.',
       'too-old': 'Too late to send. Do it in Elvanto.',
-      'not-landed': "It didn't save. Do it in Elvanto.",
+      'not-landed': "It didn't save. Send it again.",
       'console-cannot-read': 'This did not go through. Do it in Elvanto.',
       'unknown': 'This did not go through. Do it in Elvanto.',
       'lease-lost': 'Not sure it saved. The admin is checking Elvanto.',

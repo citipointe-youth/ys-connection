@@ -240,7 +240,7 @@ describe('row copy (spec 2.3)', () => {
     const errs = { rows: [{ code: 'console-mail-failed', tier: 'now' }, { code: 'console-update-failed', tier: 'later' }, { code: 'console-friday-failed', tier: 'now', ignored: true },
       { code: 'unclear', tier: 'now' }] };
     const a = env()._attnCounts({ uid: 'u', role: 'admin', errs, st: stOf() }, NOW);
-    expect(a.errorsConsole).toBe(1); expect(a.errors).toBe(2);
+    expect(a.errorsConsole).toBe(1); expect(a.errors).toBe(1); // an unclear save is counted once, as a save to check
   });
 });
 

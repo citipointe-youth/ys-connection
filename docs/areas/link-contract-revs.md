@@ -106,6 +106,12 @@ No rev change. `LINK_REV` stays 32; `MIN_CONSOLE_REV` stays 12. Additive and opt
 - `POST /sync/consents` reply gains `dncOnly: [personId]`: roster rows that are do not contact (`contact` or `all`) with no YS student, active or not. Always sent, even empty: the console reads a missing array as "not read" and holds. Ids only; `people` and `notLinked` unchanged.
 - `MIN_CONSOLE_REV` stays 12. Fixtures: `claim-request-rev37.json`, `claim-response-rev37.json`, `push-consent-lookup-mismatches-rev37.json`, `consents-response-rev37.json` (+ manifest).
 
+## 2027-01-02: LINK_REV 38 (unclear saves settle themselves; no migration; either side may ship first)
+- **Automatic Check again** (`lookAgain`, `sync.service.ts`; owner, 2 Jan 2027): on a claim, an `unclear` row of a `RECHECK_TYPES` type is queued a `recheck` about 10 min after it went unclear and once more an hour after that, never a third (the admin's own taps count). Reads only, never a resend. The answer settles the row (saved or not saved); "can't tell" leaves it for the admin. In the service window only check-in types.
+- **`unclearMark`** is also sent for every `RECHECK_TYPES` row and `profileSet`, `push: null`, so a re-entered report, check-in or group change is no longer held. **Reverses the console's 2 Dec 2026 ruling** (never lifegroup or service). `sentLogKey` may be null (a save cut off when another PC took over): the console finds the key by `ref`.
+- Both go only to a console at rev >= 38: an older one could answer "not saved" for a report edited since, and refuses these marks.
+- `MIN_CONSOLE_REV` stays 12. A re-check the console put back for 10 min reads "The church PC is busy. It will check by itself, after any service."
+
 ## 2027-01-02: attendance files over the link (no rev; YS ships first; migration `0081`)
 - **`POST /sync/import`** `{contractVersion, consoleId, uploadId, type: service|groups, filename (1-200), csv, byHand}` -> `{counts, skipped, collisions, repeat, otherImport}`. `counts` = `studentsAdded`, `studentsUpdated` and `sessionsAdded` (service) or `groupsAdded` and `weeksAdded` (groups).
 - **`POST /sync/import/status`** `{contractVersion, consoleId, uploadId}` -> `{landed: false}` or `{landed: true, counts, skipped, collisions, otherImport}`; only for an import this link made.

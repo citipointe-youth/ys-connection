@@ -57,7 +57,7 @@ export class LinkIdExists extends Error {
 
 /** B4 / T-24: the opposite check row is still with the console (claimed or unclear). */
 export class LinkStillSending extends AppError {
-  constructor() { super('LINK_STILL_SENDING', 'Still sending, try again in a minute.', 409); }
+  constructor(unclear = false) { super('LINK_STILL_SENDING', unclear ? 'The last tap is still being checked. Try again in 10 minutes.' : 'Still sending, try again in a minute.', 409); }
 }
 
 /** B8 / T-39: the tap is older than the 3-day cut-off (APP-16). /link/batch only. */

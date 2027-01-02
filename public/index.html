@@ -5606,7 +5606,7 @@ function _attnCounts(r, now) {
   const c = r.st && r.st.console;
   return {
     uid: r.uid, role: r.role, at: now,
-    errors: rows(r.errs).filter((e) => !e.ignored && e.tier === 'now').length,
+    errors: rows(r.errs).filter((e) => !e.ignored && e.tier === 'now' && !/^(unclear|lease-lost)$/.test(e.code || '')).length, // those are the unclear count below
     errorsConsole: rows(r.errs).filter((e) => !e.ignored && e.tier === 'now' && String(e.code || '').indexOf('console-') === 0).length, // rev 32: the Is it working? panel has their own rows
     unsent: rows(r.unsent).length,
     unclear: (Array.isArray(r.unclear) ? r.unclear : acts.filter((a) => a.status === 'unclear')).length,
@@ -13372,7 +13372,7 @@ function _lkStatusText(row, lastSeen) {
     'assignee-needed': ["Pick who gets the next step, or Elvanto's usual pick, then Complete again.", LK_TELL], // r21: only admin/oversight have the picker
     'ambiguous-first-timer': 'Two new people have this name. Check in on the kiosk.',
     'too-old': ['Too late to send. Do it in Elvanto.', 'Too late to send. Tell the admin.'],
-    'not-landed': ["It didn't save. Do it in Elvanto.", LK_RETRY],
+    'not-landed': ["It didn't save. Send it again.", "It didn't save. Send it again."],
     'console-cannot-read': ['This did not go through. Do it in Elvanto.', LK_RETRY],
     'unknown': ['This did not go through. Do it in Elvanto.', LK_RETRY],
     'lease-lost': ['Not sure it saved. The admin is checking Elvanto.', "Still checking. Don't tap again. Tell the admin if it doesn't clear."],
@@ -16664,7 +16664,7 @@ async function _lkRecheck(id) {
     if (s && s.state) { _LK_RC[id] = { state: s.state, text: s.text }; draw(); if (s.state !== 'checking') return; }
     await new Promise((ok) => setTimeout(ok, 3000));
   }
-  _LK_RC[id] = { state: 'unclear', text: 'The console has not answered yet. It may be busy. Tap Check again later.' };
+  _LK_RC[id] = { state: 'unclear', text: 'No answer yet. It will still check by itself.' };
   draw();
 }
 // CY-A1: the admin looked in Elvanto and says whether an unclear row landed. It's in Elvanto = Saved; Not in Elvanto = refused,

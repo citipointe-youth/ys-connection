@@ -133,7 +133,7 @@ export const TEXT: Record<string, Entry> = {
   'housekeep-failed': ['later', 'A clean-up job failed', 'Nothing to do if it clears next time. If it shows every day, tell whoever looks after the app.'],
   'housekeep-skipped': ['later', ['A clean-up job ran out of time and waits for the next sync', '{n} clean-up jobs ran out of time and wait for the next sync'],
     'Nothing to do if it clears next time. If it shows every day, tell whoever looks after the app.'],
-  'not-landed': ['now', "{type} didn't save in Elvanto", 'Do it in Elvanto by hand; the leader was told to as well.'],
+  'not-landed': ['now', "{type} didn't save in Elvanto", 'Send it again from the app. The leader was told to as well.'],
   'report-exists': ['fyi', 'A report for that date already existed', `${LEADER_TOLD} edit it.`],
   'report-not-found': ['fyi', 'A report edit found the report gone', `${LEADER_TOLD} reload.`],
   'report-changed': ['fyi', 'A report changed in Elvanto before the edit', `${LEADER_TOLD} reload.`],

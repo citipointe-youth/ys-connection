@@ -1,10 +1,11 @@
 // The console's side of the Elvanto link: /sync/claim, /sync/result, /sync/push/:kind
 // (spec docs/superpowers/specs/2026-10-12-elvanto-link-app-design.md §8.1; contract §3).
 // Called after the sync-token check. Never logs a body or a note: claimed notes are decrypted.
+import { randomUUID } from 'node:crypto';
 import type { z } from 'zod';
-import { CONSENT_LOOKUP_KINDS, CONSENT_TYPES, ClaimRequest, ConsentsRequest, INTAKE_TYPES, LINK_CONTRACT_VERSION, LINK_REV, LeadersRequest, MIN_CONSOLE_REV, PUSH_KINDS, PUSH_SCHEMAS, ResultRequest, TextsRequest, isDnc } from '../core/link-contract';
+import { CONSENT_LOOKUP_KINDS, CONSENT_TYPES, ClaimRequest, ConsentsRequest, INTAKE_TYPES, LINK_CONTRACT_VERSION, LINK_REV, LeadersRequest, MIN_CONSOLE_REV, PUSH_KINDS, PUSH_SCHEMAS, PAYLOAD_SCHEMAS, RECHECK_TYPES, ResultRequest, TextsRequest, isDnc } from '../core/link-contract';
 import type { ClaimResponse, ConsentsResponse, LeadersResponse, PushResponse, TextsResponse } from '../core/link-contract';
-import { LinkContractMismatch, SyncValidation } from '../core/errors/link-errors';
+import { LinkContractMismatch, LinkOpenDuplicate, SyncValidation } from '../core/errors/link-errors';
 import { ModuleDisabledError } from '../core/errors/app-error';
 import type { ActionType, ClaimArgs, LinkFlowStep, LinkRosterRow, MirrorKind, OutboxRow, PushKind, ResultReply } from '../core/link-types';
 import type { AuditPushBody, BusConsentFormsPushBody, BusConsentFormsResponse, ConsentLookupPush, ConsentPush, ConsentSnapshotPush, DoorSearchPush, IntakePush, RosterRowsPush } from '../core/link-contract';
@@ -15,7 +16,7 @@ import { dncTest, textDnc } from './hub-pick';
 import type { IntakeRowLite } from '../repositories/interfaces/link-intake.repository';
 import type { ILinkRepository } from '../repositories/interfaces/link.repository';
 import type { ILeaderRepository, ISettingsRepository, IStudentRepository, IUserRepository } from '../repositories/interfaces/entity-repositories';
-import { ATTRIBUTED_TYPES, LEASE_LOST_MS, LINK_CUTOFF_DAYS, autoMatch, checkInLanded, claimNote, dobFixes, genderFixes, gradeFixes, gradeGlitch, graduations, returns, inQuietHours, parentNameFixes, brisbaneToday, flowRowDnc } from './link-rules';
+import { dedupeKey, ATTRIBUTED_TYPES, LEASE_LOST_MS, LINK_CUTOFF_DAYS, autoMatch, checkInLanded, claimNote, dobFixes, genderFixes, gradeFixes, gradeGlitch, graduations, returns, inQuietHours, parentNameFixes, brisbaneToday, flowRowDnc } from './link-rules';
 import type { MatchChange } from './link-rules';
 import type { Student } from '../core/entities/student';
 import { computeQuad } from '../core/types/enums';
@@ -141,6 +142,23 @@ export async function checkInEvidence(link: ILinkRepository, row: OutboxRow): Pr
   return checkInLanded(row, outs, services, mirrors.find((m) => m.kind === 'services')?.takenAt ?? null);
 }
 
+const recheckRef = (r: OutboxRow) => (r.payload as { ref?: unknown }).ref;
+/** L7: queue a read-only re-check of an unclear row (the admin's Check again, and the automatic one). An open one is reused while it can
+ *  still be answered (pending / claimed); one left unclear (a lease-lost sweep) is closed first, so its dedupe key is free. */
+export async function queueRecheck(link: ILinkRepository, row: OutboxRow, rechecks: OutboxRow[], createdBy: string): Promise<string> {
+  const open = rechecks.find((x) => recheckRef(x) === row.id && (x.status === 'pending' || x.status === 'claimed' || x.status === 'unclear'));
+  if (open && open.status !== 'unclear') return open.id;
+  if (open) await link.cancelDeadRecheck(open.id);
+  const payload = PAYLOAD_SCHEMAS.recheck.parse({ ref: row.id, type: row.type, payload: row.payload, sentLogKey: row.sentLogKey });
+  try {
+    return (await link.insertAction({ id: randomUUID(), type: 'recheck', payload, note: null, dedupeKey: dedupeKey('recheck', payload),
+      serviceDate: row.serviceDate, studentId: null, personId: row.personId, createdBy, leaderId: row.leaderId, leaderName: row.leaderName })).id;
+  } catch (e) {
+    if (e instanceof LinkOpenDuplicate) return String(e.extra?.existingId);
+    throw e;
+  }
+}
+
 export function makeSyncService(d: SyncDeps) {
   const now = d.now ?? (() => new Date());
   // D1 (ruling e): the Error log sweep runs after each result and, at most every 10 min, on a claim (so alerts clear with no admin view).
@@ -150,6 +168,31 @@ export function makeSyncService(d: SyncDeps) {
   const sweep = async () => {
     lastSweep = now().getTime();
     try { await d.errorLog?.sweep?.(); } catch { /* sweep() never throws; a fake one may */ }
+  };
+
+  // Automatic Check again (owner, 2 Jan 2027): an unclear save is looked at again about 10 min after it went unclear and once more an hour
+  // later. Reads only; the answer settles the card like the admin's tap, a second "can't tell" leaves it for them. Rev 38: an older
+  // console could answer "not saved" for a report that was edited since. ponytail: per-instance timer, as the sweep's.
+  const LOOK_MS = [10 * 60_000, 60 * 60_000], LOOK_MAX = 10;
+  let lastLook = -Infinity;
+  const lookAgain = async (inWindow: boolean) => {
+    const t = now().getTime();
+    if (t - lastLook < 5 * 60_000) return;
+    lastLook = t;
+    try {
+      const types = inWindow ? ['checkIn', 'checkOut', 'firstTimerCheckIn'] : RECHECK_TYPES as readonly string[]; // the window is the door's
+      const open = (await d.link.listActions({ statuses: ['unclear'] })).filter((r) => types.includes(r.type) && t - Date.parse(r.updatedAt) >= LOOK_MS[0]!);
+      if (!open.length) return;
+      const days = open.map((r) => r.serviceDate).sort();
+      const done = await d.link.listActions({ types: ['recheck'], serviceDateFrom: days[0]!, serviceDateTo: days[days.length - 1]! });
+      let n = 0;
+      for (const r of open) {
+        const mine = done.filter((x) => recheckRef(x) === r.id);
+        if (n >= LOOK_MAX || mine.length >= LOOK_MS.length || mine.some((x) => x.status === 'pending' || x.status === 'claimed' || t - Date.parse(x.updatedAt) < LOOK_MS[1]!)) continue;
+        n++;
+        await queueRecheck(d.link, r, mine, r.createdBy);
+      }
+    } catch { /* the next look tries again; never fails a claim */ }
   };
 
   // Rev 19: a Refresh asked in the last 10 min that no newer copy of every kind has answered yet.
@@ -219,6 +262,7 @@ export function makeSyncService(d: SyncDeps) {
         for (const t of Object.keys(capabilities) as (keyof typeof capabilities)[]) if (!keep.has(t)) delete capabilities[t];
       }
       const checked = await refuseDncWaiting(d.link, d.dnc, d.intakeRows).then(() => true, () => false); // C19: before anything is leased; a failed read must not fail the claim, it only holds the parent texts
+      if (linkRev >= 38 && max > 0 && !stopped && (capabilities.recheck ?? 'off') !== 'off') await lookAgain(req.inWindow);
       const claimed = await d.link.claim({
         console: { consoleId: req.consoleId, label: req.consoleLabel, contractVersion: req.contractVersion,
           consoleVersion: req.consoleVersion, inWindow: req.inWindow, pollSeconds: req.pollSeconds,

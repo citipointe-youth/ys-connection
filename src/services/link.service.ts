@@ -47,7 +47,7 @@ import {
   noteRoom, pickList, matchFold, leaderFitsPerson, genderFits, serviceDay, isConsentStep, isStepZero, peopleFlowNames, consentStepAllowed, consentPending, consentFriday,
   instantOf, rosterPersonMatcher, dncKey, linkProposals, type LinkProposal, type SiteTime,
 } from './link-rules';
-import { checkInEvidence, saveRosterFixes } from './sync.service';
+import { checkInEvidence, queueRecheck, saveRosterFixes } from './sync.service';
 
 export const LINK_NOTE_MAX = 1800;
 export const LINK_BATCH_MAX = 50;
@@ -283,6 +283,7 @@ export const RECHECK_TEXT = { checking: 'Checking Elvanto…', saved: 'Saved in 
   'not-saved': 'Not saved in Elvanto. Send it again from the app if it is still needed.',
   // F1 (2026-10-22): a check-in in no room (see sync.service result): done, never "send it again".
   noRoom: 'Not in a room in Elvanto now. They may have been checked out, so nothing is sent. If they are still here, check them in at the door.',
+  later: 'The church PC is busy. It will check by itself, after any service.',
   unclear: (why: string) => `Still unclear: ${why} Check it in Elvanto, then tap It's in Elvanto or Not in Elvanto.` } as const;
 
 export interface LinkServiceDeps {
@@ -320,8 +321,8 @@ function fixKeyOf(r: OutboxRow): string | null {
   return null;
 }
 /** Rev 27 (2b): the unclearMark payload for an unclear row, built from the row itself (key, and mode/date for the re-push). null = no key to hand over. */
-function unclearMarkPayload(r: OutboxRow, landed: boolean): { ref: string; landed: boolean; sentLogKey: string; push: { mode: 'intake' | 'consent'; date: string } | null } | null {
-  if (!r.sentLogKey || r.sentLogKey.length > 400) return null;
+function unclearMarkPayload(r: OutboxRow, landed: boolean, rev38: boolean): { ref: string; landed: boolean; sentLogKey: string | null; push: { mode: 'intake' | 'consent'; date: string } | null } | null {
+  if (r.sentLogKey ? r.sentLogKey.length > 400 : !rev38) return null; // rev 38: no key (cut off by a restart) = the console finds it by ref
   const date = (r.payload as { date?: unknown }).date;
   const mode = r.type === 'intakeSave' || r.type === 'intakeText' ? 'intake' : r.type === 'consentSave' || r.type === 'consentChoice' ? 'consent' : null; // rev 28: a choice runs the consent chain
   return { ref: r.id, landed, sentLogKey: r.sentLogKey, push: mode && typeof date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(date) ? { mode, date } : null };
@@ -1051,7 +1052,7 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
         // M2 (operator ruling 2026-10-24): a check-out (or Undo) over a claimed, mid-send check-in is queued: the claim holds a
         // checkOut behind an older pending/claimed checkIn of that person and service. Unclear, or a claimed check-out, still refuses.
         const queues = it.type === 'checkOut' && opposite.type === 'checkIn' && opposite.status === 'claimed';
-        if (!queues && (opposite.status === 'claimed' || opposite.status === 'unclear')) throw new LinkStillSending();
+        if (!queues && (opposite.status === 'claimed' || opposite.status === 'unclear')) throw new LinkStillSending(opposite.status === 'unclear');
         // The opposite row has not gone yet: cancel it instead of queueing both (the console could run them in the
         // wrong order). A check-out answers `cancelled`; a check-in answers with the open check-in as `duplicate`.
         if (opposite.status === 'pending') {
@@ -1121,7 +1122,10 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
   /** CY-A1 resolve, shared by resolveUnclear and (L2 fix X2-3) a new phoneEdit over an unclear one: settle the row, then tell the
    *  console's sent-log (rev 27 unclearMark). null = the row was no longer unclear (nothing written). */
   async function settleUnclear(c: Ctx, row: OutboxRow, landed: boolean): Promise<{ marked: boolean } | null> {
-    const con = newest(await c.consoles()), mark = ['intakeSave', 'intakeText', 'consentSave', 'consentApprove', 'consentChoice', 'phoneEdit', 'consentClear'].includes(row.type) ? unclearMarkPayload(row, landed) : null;
+    // Rev 38 (owner, 2 Jan 2027; reverses the console's 2 Dec ruling): every save the console can re-check too, so a re-entry is not held.
+    const con = newest(await c.consoles()), rev38 = (con?.linkRev ?? 1) >= 38;
+    const mark = ['intakeSave', 'intakeText', 'consentSave', 'consentApprove', 'consentChoice', 'phoneEdit', 'consentClear'].includes(row.type)
+      || (rev38 && ([...RECHECK_TYPES, 'profileSet'] as readonly string[]).includes(row.type)) ? unclearMarkPayload(row, landed, rev38) : null;
     const res = await d.link.applyResults(row.leaseOwner ?? 'admin', [{ id: row.id, outcome: 'resolved', landed }], c.t);
     if (!res.applied.includes(row.id)) return null;
     let marked = false;
@@ -1823,7 +1827,7 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
       if (!row) throw new NotFoundError('This action is not on the server.');
       if (row.status !== 'unclear') throw new ConflictError('This is no longer waiting for a check.');
       // Rev 27 (2b): tell the console's own sent-log too, so its hold clears and the day re-pushes. The key and the push come from THIS row,
-      // never from the request. Only a console that lists unclearMark; a row with no key (a lease-lost one) has nothing in the console's log.
+      // never from the request. Only a console that lists unclearMark; a row with no key (a lease-lost one) is marked by its ref, rev 38 on.
       const r = await settleUnclear(c, row, b.data.landed);
       if (!r) throw new ConflictError('This is no longer waiting for a check.'); // a 409 leaves no stray mark
       const marked = r.marked;
@@ -1903,21 +1907,7 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
       if (!(RECHECK_TYPES as readonly string[]).includes(row.type)) throw new BadRequestError("The console can't check this kind of save. Check it in Elvanto.");
       const con = newest(await c.consoles());
       if (!con || (con.capabilities.recheck ?? 'off') === 'off') throw new LinkUnavailable();
-      const payload = PAYLOAD_SCHEMAS.recheck.parse({ ref: row.id, type: row.type, payload: row.payload, sentLogKey: row.sentLogKey });
-      // Review fix 2: an open re-check is reused only while it can still be answered (pending / claimed). One left unclear (a
-      // lease-lost sweep) is closed as cancelled (reads "Still unclear"; final, so its dedupe key is free) and a new one is queued.
-      const open = (await d.link.listActions({ types: ['recheck'], statuses: ['pending', 'claimed', 'unclear'] }))
-        .find((x) => (x.payload as { ref?: unknown }).ref === row.id);
-      if (open && open.status !== 'unclear') return { id: open.id };
-      if (open) await d.link.cancelDeadRecheck(open.id);
-      try {
-        const r = await d.link.insertAction({ id: randomUUID(), type: 'recheck', payload, note: null, dedupeKey: dedupeKey('recheck', payload),
-          serviceDate: row.serviceDate, studentId: null, personId: row.personId, createdBy: c.actor.id, leaderId: row.leaderId, leaderName: row.leaderName });
-        return { id: r.id };
-      } catch (e) {
-        if (e instanceof LinkOpenDuplicate) return { id: String(e.extra?.existingId) };
-        throw e;
-      }
+      return { id: await queueRecheck(d.link, row, await d.link.listActions({ types: ['recheck'], statuses: ['pending', 'claimed', 'unclear'] }), c.actor.id) };
     },
 
     async recheckState(actor, id) {
@@ -1935,6 +1925,8 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
       if (r.status === 'refused' || r.status === 'cancelled' || r.status === 'unclear') {
         return out('unclear', RECHECK_TEXT.unclear(r.detail || "The console couldn't tell."));
       }
+      // The console put it back for 10 min (a service is on): say so, rather than spin. The row stays queued and answers by itself.
+      if (r.status === 'pending' && r.retryAt && Date.parse(r.retryAt) - clock().getTime() > 120_000) return out('unclear', RECHECK_TEXT.later);
       return out('checking', RECHECK_TEXT.checking);
     },
 

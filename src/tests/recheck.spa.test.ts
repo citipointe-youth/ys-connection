@@ -59,7 +59,7 @@ describe('L7 SPA: Check again', () => {
     const f = env(Array.from({ length: 70 }, () => ({ state: 'checking', text: 'Checking Elvanto…' })));
     await f._lkRecheck('a1');
     expect(f.__o().rc.a1.state).toBe('unclear');
-    expect(f.__o().rc.a1.text).toMatch(/not answered yet/);
+    expect(f.__o().rc.a1.text).toMatch(/will still check by itself/);
   });
   it('Saves to check puts Check again on each unclear row; the Consents fix line too', () => {
     const { _lkAdmSavesHtml } = loadFns(SAVES, `${SAVES_PRE}

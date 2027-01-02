@@ -79,7 +79,9 @@ export const LINK_CONTRACT_VERSION = 1;
 // Rev 37 (25 Dec 2026, hub round 2): a Mismatches row may have no diffs and say how the profile's own answers clash (notReceived + seen, bothDates; the
 // console sends such a row only to an app at rev >= 37); type consentClear (blank that assumed date), offered only once the console's last claim said
 // linkRev >= 37; claim health += formsShort; the /sync/consents reply += dncOnly (sent to any console: an older reader ignores it). MIN_CONSOLE_REV stays 12.
-export const LINK_REV = 37;
+// Rev 38 (2 Jan 2027): unclearMark also settles the app's own lifegroup, service and flow saves, and its sentLogKey may be null (a save cut off
+// by a restart: the console finds the key by ref). Sent, like the automatic re-checks (sync.service), only to a console at rev >= 38.
+export const LINK_REV = 38;
 /** Rev 25 R3b: the console writers safe to repeat ("Check and save again"); never complete (a second text), note or approveNew.
  *  The SPA's IK_IDEMPOTENT and the console's sent-log IDEMPOTENT are byte-equal copies (spike/verify-ys-link-contract.js). */
 export const IDEMPOTENT_ACTIONS = ['approve', 'unarchive', 'category', 'familyLink', 'setField', 'formFix', 'consentFix', 'consentNotReceived', 'removeFromStep', 'locDemo', 'youthDemo', 'inactivate'] as const;
@@ -226,7 +228,7 @@ export const PAYLOAD_SCHEMAS = {
     .refine((p) => p.mark !== 'later' || p.row.includes(':'), 'later marks one block'),
   // Rev 27 (2b): the admin's Landed / Not landed on an unclear row, handed to the console's own sent-log. sentLogKey and push are filled by the
   // SERVER from the unclear row (never from the request body): the console accepts the mark only when linkState(ref).key equals sentLogKey.
-  unclearMark: z.object({ ref: Uuid, landed: z.boolean(), sentLogKey: StepKey,
+  unclearMark: z.object({ ref: Uuid, landed: z.boolean(), sentLogKey: StepKey.nullable(),
     push: z.object({ mode: z.enum(['intake', 'consent']), date: Ymd }).strict().nullable() }).strict(),
   // Rev 27 (3b/3c): approve (or decline) ONE child block of a consent form in Elvanto. R7: approval is per child.
   consentApprove: z.object({ subId: Uuid, block: z.number().int().min(0).max(9), personId: Uuid.nullable(), decision: z.enum(['approve', 'decline']) }).strict()
