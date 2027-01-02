@@ -129,7 +129,7 @@ describe('T7/T8 grade filter repaints from the cache', () => {
       function __s() { return { host, calls }; }`, ['renderHomeFollowup', '__s']);
     await f.renderHomeFollowup(true);
     expect(f.__s().calls).toEqual([]);
-    expect(f.__s().host.innerHTML).toContain('Follow Up · Tom');
+    expect(f.__s().host.innerHTML).toContain('Follow up · Tom');
   });
   // L4 T3 (HC-X3): the disabled-chips "Answer Who are you" hint is gone; a quad with no "I am" uses the device pick (l4-grades.spa).
 });

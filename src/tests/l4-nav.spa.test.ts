@@ -41,7 +41,7 @@ describe('L4 T8 nav', () => {
     // The quad Home branch (quad and quad oversight) puts a See all under its Birthdays card.
     const home = extractFn(html, '_renderHomeInner');
     const quadBranch = home.slice(home.indexOf('if (quad) {'), home.indexOf('Connection by grade'));
-    expect(quadBranch).toContain(`onclick="go('birthdays')">See all birthdays</button>`);
+    expect(quadBranch).toContain(`aria-label="See all birthdays" onclick="go('birthdays')">See all</button>`);
     expect(nav(ROLES[2]).navItems().every((i: any) => i.id !== 'more')).toBe(true); // a quad login has no More, so all of its nav is in the bar
     for (const u of [{ id: 'qo', role: 'oversight', quad: 'g79' }]) {
       const f = nav(u);

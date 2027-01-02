@@ -52,13 +52,15 @@ describe('L4 T11 calm Home', () => {
     expect(HOME).not.toContain('_noticeHomeHtml');
     expect(HOME).not.toContain("'/notices'");
   });
-  it('T4: a birthday row reads "Name (Gr 9)"; the Not seen lists stay name only; the quad list carries the grade', () => {
-    const f = loadFns(['_followupListHtml', '_scopedWeeklyBirthdays'], `const esc = (x) => String(x); const dncChip = () => ''; const phoneLink = () => ''; const _FOLLOWUP_TINT = {}; const _hasAttended = () => true; const _isBirthdayInWeek = () => true;`);
+  it('T4: a birthday row reads "Name Gr 9"; the Not seen lists stay name only; the quad list carries the grade', () => {
+    const f = loadFns(['_followupListHtml', '_scopedWeeklyBirthdays'], `const esc = (x) => String(x); const dncChip = () => ''; const phoneLink = () => ''; const _hasAttended = () => true; const _isBirthdayInWeek = () => true;`);
     const kids = [{ fullName: 'Sample Dummyton', firstName: 'Sample', grade: 9 }, { fullName: 'Codeman Two', firstName: 'Codeman' }];
-    const bd = f._followupListHtml('Birthdays this week', kids, 'none', null, true);
-    expect(bd).toContain('Sample Dummyton (Gr 9)');
-    expect(bd).not.toContain('Codeman Two (Gr'); // no grade on file: no empty brackets
-    expect(f._followupListHtml('Not Seen', kids, 'none', 'svc')).not.toContain('(Gr');
+    const bd = f._followupListHtml('Birthdays this week', kids, 'none', true, '<b>All</b>');
+    expect(bd).toContain('Sample Dummyton <small>Gr 9</small>');
+    expect(bd).toContain('<small>2</small></span><b>All</b></div>'); // count, then the heading row's button
+    expect(bd).not.toContain('Codeman Two <small>'); // no grade on file: nothing after the name
+    expect(f._followupListHtml('Not Seen', kids, 'none')).not.toContain('Gr 9');
+    expect(f._followupListHtml('Not seen', [], 'Everyone was seen')).toBe('<div class="hs"><div class="hs-h"><span class="g"><span role="heading" aria-level="2">Not seen</span></span><small>Everyone was seen</small></div></div>'); // empty: one line
     const q = f._scopedWeeklyBirthdays([{ id: 1, firstName: 'Sample', lastName: 'Dummyton', grade: 9, dateOfBirth: '2010-12-12' }]);
     expect(q[0].grade).toBe(9);
   });

@@ -1060,7 +1060,13 @@ button.npn-h{cursor:pointer}
 .npn-in{display:flex;align-items:center;gap:8px;padding:0 0 6px}.npn-reason{flex:1;min-width:0;height:30px;font-size:16px;padding:0 8px;border:1px solid var(--field);border-radius:6px;color:var(--ink);background:var(--surface)}.npn-in .btn{height:30px;min-height:0}
 .npn-sel:focus-visible,.npn-ib:focus-visible,.npn-reason:focus-visible,button.npn-h:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 @media(prefers-reduced-motion:reduce){.npn-chev{transition:none}}
-#home-flows .lk-mf{padding:6px var(--s3);margin-bottom:6px;min-height:0} /* 16 Dec: My flow people rows ~20% shorter on Home only (62 -> 50 px at 390); the Flows page keeps its own rows */
+/* 2 Jan 2027: every Home section under the buttons is one .hs card: 15 px headings and names, 13 px for the rest */
+.hs{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--sh-1);padding:4px 12px;margin:0 0 8px}.hs[role=button],.hs-r[role=button]{cursor:pointer}
+.hs-h{display:flex;align-items:center;gap:8px;min-height:32px;font-size:var(--f-15);font-weight:700;color:var(--ink)}.hs-h>.g,.hs-r>.g{flex:1;min-width:0;overflow-wrap:anywhere}
+.hs-h .btn{position:relative;min-height:28px;flex:none}.hs-h .btn::after{content:"";position:absolute;inset:-8px 0 -2px}
+.hs small{font-size:var(--f-13);font-weight:400;color:var(--ink-2)}#home-flows .lk-hlg{padding:6px 12px;min-height:0}#home-flows .lk-d{font-size:var(--f-13)}
+.hs-r{display:flex;align-items:center;gap:8px;min-height:36px;padding:2px 0;border-top:1px solid var(--line);font-size:var(--f-15);font-weight:600;color:var(--ink)}.hs-r .ph-num{font-size:var(--f-13)}.hs-r.lk-dnc{background:var(--bad-bg);margin:0 -12px;padding-inline:12px}
+.hs-top{margin:4px 0}.home-grid .sh,.home-grid~.sh{font-size:var(--f-15);font-weight:700;color:var(--ink);margin:0 0 4px;padding:0;border:0}
 #lk-flist .lk-nm{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #lk-flist .lk-dnc .lk-nm{display:flex;align-items:center;gap:6px}#lk-flist .lk-dnc .lk-nt{min-width:0;overflow:hidden;text-overflow:ellipsis}#lk-flist .lk-dnc .lk-nm>.chip{flex:none}
 .lk-l2{display:flex;align-items:baseline;gap:8px;font-size:12px;color:var(--ink-2);min-width:0}
@@ -1227,9 +1233,8 @@ html.kb .lk-svc-strip .lk-svc-title{display:none}
 @media(pointer:coarse){.lk-row{min-height:56px}}
 @media(min-width:600px){.lk-list>.lk-row{margin-bottom:0;border-radius:0;box-shadow:none}.lk-row+.lk-row{border-top:1px solid var(--line)}}
 .lk-hint-kb{font-size:var(--f-12);color:var(--ink-2)}
-.np-hero{margin-bottom:var(--s3)}
 .np-q{display:flex;align-items:center;gap:var(--s2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.np-grid{display:grid;grid-template-columns:max-content auto auto;column-gap:var(--s3);white-space:nowrap}.np-grid .np-q{display:contents}.np-grid .np-q>*{overflow:hidden;text-overflow:ellipsis}.home-bd{margin-top:var(--s2)}.home-bd .card{margin-bottom:4px}
+.np-grid{display:grid;grid-template-columns:max-content auto auto;column-gap:var(--s3);white-space:nowrap}.np-grid .np-q{display:contents}.np-grid .np-q>*{overflow:hidden;text-overflow:ellipsis}
 .np-ban{position:fixed;left:var(--s4);right:var(--s4);bottom:calc(var(--nav-h) + 12px + var(--safe-b) + var(--kb,0px));z-index:250;display:flex;align-items:center;gap:var(--s3);background:var(--surface);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--sh-1);padding:var(--s2) var(--s3)}
 @media(max-width:1023.98px){.np-ban{max-width:648px;margin-inline:auto}} /* step 7 re-run: the Let go bar matches the 680 column at 820 */
 @media(min-width:1024px){.np-ban{bottom:calc(24px + var(--kb,0px));left:auto;right:24px;max-width:480px}}
@@ -5851,10 +5856,9 @@ async function _renderHomeInner(stale, fromCache) {
     // T5: one column on a phone = Follow Up, New people, Needs attention, Birthdays, Attendance by grade; from 1024 the left column holds the first three, the right the last two (Y-?5 B).
     const grades = _hQuadGrades(quad);
     const bdays = _scopedWeeklyBirthdays(sc);
-    body += `<div class="home-grid"><div>${nn}${followup}${np}${attn}</div><div>`
-      + `<div class="home-bd">${_followupListHtml('Birthdays this week', bdays, 'No birthdays this week', null, true)}`
-      // IA-105: Upcoming Birthdays is past the bottom 5 for quad and quad oversight, so phones reach it from here.
-      + `<button type="button" class="btn btn-sm btn-full" style="background:var(--surface);border:1px solid var(--line-2);color:var(--ink)" onclick="go('birthdays')">See all birthdays</button></div>${gs ? '' : _homeAttTbl(sc, trends, lgStats, grades, lifegroupsOn)}</div></div>`; // 2 Jan 2027: both by-grade cards show on All only
+    // IA-105: Upcoming Birthdays is past the bottom 5 for quad and quad oversight, so phones reach it from here.
+    const seeAll = `<button type="button" class="btn btn-sm" style="background:var(--surface);border:1px solid var(--line-2);color:var(--ink)" aria-label="See all birthdays" onclick="go('birthdays')">See all</button>`;
+    body += `<div class="home-grid"><div>${nn}${followup}${np}${attn}</div><div>${_followupListHtml('Birthdays this week', bdays, 'No birthdays this week', true, seeAll)}${gs ? '' : _homeAttTbl(sc, trends, lgStats, grades, lifegroupsOn)}</div></div>`; // 2 Jan 2027: both by-grade cards show on All only
     const vg = gs ? [] : (stats && stats.byGrade || []).filter(g => g.totalStudents > 0);
     if (_cohorted() && vg.length) {
       body += '<div class="sh" role="heading" aria-level="2" aria-label="Connection by grade">Connection by grade ' + connTip + '</div><div class="card" style="padding:8px 12px">';
@@ -5966,7 +5970,7 @@ async function renderHomeFollowup(fromCache) {
   // the user's own pick goes through chooseHomeLeader -> _lkSwitchLeader (the guard).
   let data, out = false;
   // Y11: a failed load says so in this block, with a way to try again.
-  const failed = () => { host.innerHTML = `<div class="sh" role="heading" aria-level="2" style="font-size:var(--f-13)">Follow Up</div><div class="card"><p>Could not load.</p><button type="button" class="btn btn-secondary btn-sm" onclick="renderHomeFollowup()">Try again</button></div>`; };
+  const failed = () => { host.innerHTML = `<div class="hs-h hs-top" role="heading" aria-level="2">Follow up</div><div class="card"><p>Could not load.</p><button type="button" class="btn btn-secondary btn-sm" onclick="renderHomeFollowup()">Try again</button></div>`; };
   if (mine) {
     try { data = await G(`/connections/leader/${mine}/followup`); }
     catch (e) {
@@ -5982,7 +5986,7 @@ async function renderHomeFollowup(fromCache) {
     catch (e) { if (e && e.status === 403) host.innerHTML = ''; else failed(); return; }
     if (!leaders.length) { host.innerHTML = ''; return; }
     const opts = leaders.map(l => `<option value="${l.id}">${esc(l.fullName)}</option>`).join('');
-    host.innerHTML = `<div class="sh" role="heading" aria-level="2" aria-label="Follow Up" style="font-size:var(--f-13)">Follow Up ${helpTip("These are students who've attended a service or lifegroup recently, but weren't here last service.")}</div>
+    host.innerHTML = `<div class="hs-h hs-top" role="heading" aria-level="2">Follow up</div>
       <div class="card" style="padding:14px">
         <div style="font-size:var(--f-13);color:var(--ink-2);margin-bottom:8px">Who are you? Pick your name to see the students you follow up this week.</div>
         <select class="fs" id="home-leader-pick" aria-label="Choose your name" onchange="chooseHomeLeader()"><option value="">— Choose your name —</option>${opts}</select>
@@ -5997,18 +6001,18 @@ async function renderHomeFollowup(fromCache) {
   // Each "not seen" list reflects the most recent session/week — label it with the
   // service day that ends that week so the leader knows which week they're chasing up.
   // serviceDayOfWeek (§5, phase 6b) drives both the word and _fridayLabel()'s date math.
-  const svcTitle = 'Not Seen Last ' + _serviceDayName() + (data.latestSvcDate ? ` (${_fridayLabel(data.latestSvcDate)})` : '');
-  const grpTitle = 'Not At A ' + L('smallGroup') + ' Last Week' + (data.latestGrpDate ? ` (ending ${_fridayLabel(data.latestGrpDate)})` : '');
-  let h = `<div class="sh" style="font-size:var(--f-13)"><span><span role="heading" aria-level="2">Follow Up · ${esc(data.leader.fullName)}</span> ${helpTip("These are students who've attended a service or lifegroup recently, but weren't here last service.")}</span></div><div style="display:flex;align-items:center;gap:6px;margin-bottom:8px">${changeBtn}${_smsTplBtn()}</div>`;
+  const svcTitle = 'Not seen last ' + _serviceDayName() + (data.latestSvcDate ? ` (${_fridayLabel(data.latestSvcDate)})` : '');
+  const grpTitle = 'Not at ' + esc(L('smallGroup').toLowerCase()) + ' last week';
+  let h = `<div class="hs-h hs-top"><span class="g" role="heading" aria-level="2">Follow up · ${esc(String(data.leader.fullName).split(' ')[0])}</span>${changeBtn}${_smsTplBtn()}</div>`;
   // _homeBirthdaysCtx: null suppresses the card (admin/oversight); an array is
   // the grade/quad-scoped list; undefined falls back to the leader-scoped
   // `data.birthdays` (role='leader'). See its doc comment near _revalidateHome.
   if (_homeBirthdaysCtx !== null) {
     const birthdays = _homeBirthdaysCtx !== undefined ? _homeBirthdaysCtx : data.birthdays;
-    h += _followupListHtml('Birthdays this week', birthdays, 'No birthdays this week', null, true);
+    h += _followupListHtml('Birthdays this week', birthdays, 'No birthdays this week', true);
   }
-  h += _followupListHtml(svcTitle, data.notSeenService, data.latestSvcDate ? 'Everyone was seen' : 'No service data yet', 'svc');
-  h += _followupListHtml(grpTitle, data.notSeenGroup, data.latestGrpDate ? 'Nobody marked away' : 'No lifegroup data yet', 'grp');
+  h += _followupListHtml(svcTitle, data.notSeenService, data.latestSvcDate ? 'Everyone was seen' : 'No service data yet');
+  h += _followupListHtml(grpTitle, data.notSeenGroup, data.latestGrpDate ? 'Nobody away' : 'No lifegroup data yet');
   host.innerHTML = h;
 }
 
@@ -6059,35 +6063,15 @@ function _fridayLabel(iso) {
   return `${d.getDate()}/${d.getMonth() + 1}`;
 }
 
-// One follow-up list as a compact card. Shows name only (grade/gender/birthday
-// omitted to keep rows compact) + tap-to-call; deliberately NO at-risk/declining marker (per spec).
-// `stream` ('svc'/'grp') gives the youth vs lifegroup cards a faint distinct tint
-// so they're easier to tell apart at a glance; birthdays (no stream) stays plain white.
-const _FOLLOWUP_TINT = { svc: 'rgba(26,26,242,.04)', grp: 'rgba(16,185,129,.05)' };
-// showGrade (T4, Birthdays only): "Name (Gr 9)" after the name.
-function _followupListHtml(title, items, emptyMsg, stream, showGrade) {
-  const bg = _FOLLOWUP_TINT[stream];
-  let h = `<div class="card" style="padding:12px;margin-bottom:10px${bg ? `;background:${bg}` : ''}">
-    <div style="font-size:var(--f-12);font-weight:800;color:var(--ink-2);margin-bottom:6px">${title} (${items.length})</div>`;
-  if (!items.length) { h += `<div style="font-size:var(--f-13);color:var(--ink-3)">${emptyMsg}</div></div>`; return h; }
+// One Home list as a card: heading with its count, then name + tap-to-call; deliberately NO at-risk/declining marker (per spec).
+// An empty list is one line. showGrade (T4, Birthdays only): "Gr 9" after the name. right: a button for the heading row.
+function _followupListHtml(title, items, emptyMsg, showGrade, right) {
+  let h = `<div class="hs"><div class="hs-h"><span class="g"><span role="heading" aria-level="2">${title}</span>${items.length ? ` <small>${items.length}</small>` : ''}</span>${items.length ? '' : `<small>${emptyMsg}</small>`}${right || ''}</div>`;
   for (const s of items) {
     const phone = s.mobile || s.parentPhone;
-    // Row divider: var(--surface-2)/#e8edf4 against a near-white (or lightly
-    // tinted, see _FOLLOWUP_TINT) card background is ~1.05:1 contrast — for
-    // practical purposes invisible, which is what left these rows reading as a
-    // single undivided block with the name and phone "floating" far apart on a
-    // wide viewport. A low-opacity dark overlay reads consistently faint-but-
-    // visible on white AND on the svc/grp tints alike (unlike a fixed hex, whose
-    // contrast against those different backgrounds isn't independently tunable).
-    h += `<div class="fu-row" style="display:flex;align-items:center;gap:8px;padding:5px 0;border-top:1px solid rgba(15,23,42,.12)">
-      <div style="flex:1;min-width:0">
-        <div style="font-weight:600;font-size:var(--f-13)">${esc(s.fullName)}${showGrade && s.grade ? ` (Gr ${esc(s.grade)})` : ''} ${dncChip(s)}</div>
-      </div>
-      ${phone ? `<div style="font-size:var(--f-13);white-space:nowrap" onclick="event.stopPropagation()">${phoneLink(phone, s.firstName, !s.mobile && !!s.parentPhone)}</div>` : ''}
-    </div>`;
+    h += `<div class="hs-r fu-row"><span class="g">${esc(s.fullName)}${showGrade && s.grade ? ` <small>Gr ${esc(s.grade)}</small>` : ''} ${dncChip(s)}</span>${phone ? phoneLink(phone, s.firstName, !s.mobile && !!s.parentPhone) : ''}</div>`;
   }
-  h += '</div>';
-  return h;
+  return h + '</div>';
 }
 
 // Commit the Home self-identify picker selection and re-render.
@@ -12913,9 +12897,9 @@ function _npHomeCardHtml(sum) {
   const more = (x) => [x.returning ? x.returning + ' returning' : '', x.notConnected ? x.notConnected + ' not connected' : ''].filter(Boolean).join(' · ');
   const one = qs[0];
   const body = qs.length === 1
-    ? `<div class="np-q"><span><strong>${esc(one.lastWeek)}</strong> last week · <strong>${esc(one.term)}</strong> this term</span></div>${more(one) ? `<p class="lk-sub">${esc(more(one))}</p>` : ''}`
-    : '<div class="np-grid">' + qs.map((x) => `<div class="np-q"><strong>${esc(x.label)}</strong><span>${esc(x.lastWeek)} last week</span><span>${esc(x.term)} this term${more(x) ? ' · ' + esc(more(x)) : ''}</span></div>`).join('') + '</div>';
-  return `<div class="card np-hero" role="button" tabindex="0" onclick="_npStatsOpen()"><div class="sh">New people</div>${body}</div>`;
+    ? `<div class="hs-h"><span class="g">New people</span><small>${esc(one.lastWeek)} last week · ${esc(one.term)} this term</small></div>${more(one) ? `<div style="padding-bottom:6px"><small>${esc(more(one))}</small></div>` : ''}`
+    : '<div class="hs-h">New people</div><div class="np-grid" style="font-size:var(--f-13);padding-bottom:6px">' + qs.map((x) => `<div class="np-q"><strong>${esc(x.label)}</strong><span>${esc(x.lastWeek)} last week</span><span>${esc(x.term)} this term${more(x) ? ' · ' + esc(more(x)) : ''}</span></div>`).join('') + '</div>';
+  return `<div class="hs np-hero" role="button" tabindex="0" onclick="_npStatsOpen()">${body}</div>`;
 }
 function _npStatsOpen() {
   return _sheetLoad('<div class="mo-title">New people</div>', async () => { NP.stats = await API.get('/intake/new-people/stats'); return _npStatsHtml(NP.stats); });
@@ -15846,12 +15830,9 @@ function _lkFlowDrop(id) {
 function _lkHomeFlowsHtml() {
   const today = _lkToday(), rows = _lkMyFlowRows((LINK.flows || []).filter((r) => !(LINK.fgone && LINK.fgone[r.rowId])), getMyLeaderId(), today); // C23: not the Complete just sent
   if (!rows.length) return '';
-  return `<div class="sh" style="font-size:var(--f-13)">My flow people</div>` + rows.map((r) => {
+  return `<div class="hs"><div class="hs-h"><span class="g"><span role="heading" aria-level="2">My flow people</span> <small>${rows.length}</small></span></div>` + rows.map((r) =>
     // 14 Nov 2026: a tap opens that student's Complete screen (the step sheet), not a new text message.
-    const inner = `${_busGradeChip(r.grade, r.gender)}<div class="lk-grow"><div class="lk-nm">${esc(r.name)} ${dncChip(r)}</div>
-      <div class="lk-d">${esc(r.stepName)}${r.due && r.due < today && !_lkConsentWait(r) ? ' · <span class="lk-late">Overdue</span>' : ''}</div></div>${icS('chevr')}`;
-    return `<div class="li lk-row lk-a lk-mf${r.dnc ? ' lk-dnc' : ''}" role="button" tabindex="0" onclick="_lkOpenStep('${esc(r.rowId)}')">${inner}</div>`;
-  }).join('');
+    `<div class="hs-r${r.dnc ? ' lk-dnc' : ''}" role="button" tabindex="0" onclick="_lkOpenStep('${esc(r.rowId)}')"><span class="g">${esc(r.name)} <small>${r.grade ? `Gr ${esc(r.grade)} · ` : ''}${esc(r.stepName)}${r.due && r.due < today && !_lkConsentWait(r) ? ' · <span class="lk-late">Overdue</span>' : ''}</small> ${dncChip(r)}</span>${icS('chevr')}</div>`).join('') + '</div>';
 }
 // 18 Nov 2026: a leader's group on its meeting day, from its start time until its report is in ("report due"), then
 // "Sent by <name> <time>" for the rest of that day. A tap opens the group's report (or its sent view).

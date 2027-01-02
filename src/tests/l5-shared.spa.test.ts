@@ -59,7 +59,7 @@ describe('L5 T1 shared', () => {
   });
   it('CSS: door, banner, early-off; 56px coarse rows, 1px dividers from 600; only 600/1024/1366', () => {
     const css = (html.match(/\/\* L5 START[\s\S]*?\/\* L5 END \*\//) ?? [''])[0];
-    for (const c of ['.lk-door{', '.lk-door-side{', 'html.kb .lk-svc-strip', '.lk-hint-kb', '.np-hero', '.np-q', '.np-ban{', '.ny-early-off{']) expect(css).toContain(c);
+    for (const c of ['.lk-door{', '.lk-door-side{', 'html.kb .lk-svc-strip', '.lk-hint-kb', '.np-q', '.np-ban{', '.ny-early-off{']) expect(css).toContain(c);
     expect(css).toMatch(/@media\(pointer:coarse\)\{[^}]*\.lk-row\{[^}]*min-height:56px/);
     expect(css).toMatch(/@media\(min-width:600px\)\{[^@]*\.lk-row\+\.lk-row\{border-top:1px solid/);
     const widths = [...css.matchAll(/@media[^{]*?(?:min|max)-width:\s*([\d.]+)px/g)].map((m) => m[1]);

@@ -21,7 +21,7 @@ async function home(o: { mine?: string | null; role?: string; followup?: number;
 }
 
 const isHomeCard = (h: string) => {
-  expect(h).toContain('>Follow Up</div>');
+  expect(h).toContain('>Follow up</div>');
   expect(h).toContain('<p>Could not load.</p>');
   expect(h).toContain('onclick="renderHomeFollowup()">Try again</button>');
 };
@@ -111,9 +111,9 @@ describe('Y3 connected means an active leader', () => {
 });
 
 describe('Y10 an empty lifegroup list does not claim everyone was seen', () => {
-  it('says Nobody marked away; the Friday line keeps its words', () => {
+  it('says Nobody away; the Friday line keeps its words', () => {
     const fn = extractFn(loadIndexHtml(), 'renderHomeFollowup');
-    expect(fn).toContain("data.latestGrpDate ? 'Nobody marked away' : 'No lifegroup data yet'");
+    expect(fn).toContain("data.latestGrpDate ? 'Nobody away' : 'No lifegroup data yet'");
     expect(fn).toContain("data.latestSvcDate ? 'Everyone was seen' : 'No service data yet'");
   });
 });

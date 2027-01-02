@@ -162,8 +162,7 @@ Role decides RBAC scope; screen usually narrows straight to a symptom-router ent
   to reading as a faint text link, the exact thing fixed 2026-07-18. My Students only shows the
   button once `_msLeader` is already set — it sits next to the "I am…" label, not a hidden-state
   swap like Home's (which replaces the whole picker with the follow-up card once chosen).
-  Since 7 Dec (ysc-v200) Home's [Not you?] [Template] sit on their own LEFT-aligned row under the
-  Follow Up title; `_smsTplBtn()` is a labelled btn-secondary 'Template' (Students keeps it on the
+  Since 2 Jan 2027 Home's [Not you?] [Template] sit on the "Follow up · first name" line (one `.hs-h`); `_smsTplBtn()` is a labelled btn-secondary 'Template' (Students keeps it on the
   title line: a lone button on its own row trips layout-lint's orphan rule).
 
 ### Home hero / tiles / quad nav (7 Dec 2026, ysc-v200)

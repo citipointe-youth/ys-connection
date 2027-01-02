@@ -41,8 +41,8 @@ describe('L5 T19 G1-6 / G1-14 hero card', () => {
     const o = t.els['np-slot'].innerHTML;
     expect(t.gets).toEqual(['/intake/new-people']);
     expect(o).toContain('_npStatsOpen()');
-    expect(o).toMatch(/2<\/strong> last week/);
-    expect(o).toMatch(/9<\/strong> this term/);
+    expect(o).toMatch(/2 last week/);
+    expect(o).toMatch(/9 this term/);
     expect(o).toContain('1 returning');
     expect(o).toContain('3 not connected');
   });

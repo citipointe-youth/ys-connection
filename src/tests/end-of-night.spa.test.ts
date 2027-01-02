@@ -6,10 +6,10 @@ import { loadFns, loadIndexHtml } from './helpers/extract-fn';
 const html = loadIndexHtml();
 
 describe('row heights (Home only)', () => {
-  it('My flow people rows carry lk-mf; Home-only CSS drops the 56 px floor; Not seen rows are tighter', () => {
-    expect(html).toMatch(/#home-flows \.lk-mf\{[^}]*min-height:0/);
+  it('My flow people and Not seen share the 36 px .hs-r row; the phone button does not stretch it', () => {
+    expect(html).toMatch(/\.hs-r\{[^}]*min-height:36px/);
     expect(html).toMatch(/\.fu-row \.ph-num\{min-height:25px\}/);
-    expect(html).toContain("li lk-row lk-a lk-mf${r.dnc ? ' lk-dnc' : ''}");
+    expect(html).toContain("hs-r${r.dnc ? ' lk-dnc' : ''}"); expect(html).toContain('class="hs-r fu-row"');
   });
 });
 
