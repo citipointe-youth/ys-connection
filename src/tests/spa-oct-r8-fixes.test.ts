@@ -212,16 +212,16 @@ describe('T1 admin tabs: one shared list, pills on every width (2026-10-22: the 
   });
   it('the real ADMIN_TABS list is shipped, with no phone-only select CSS; renderAdminView uses the helper', () => {
     const src = loadIndexHtml();
-    expect(src).toMatch(/const ADMIN_TABS = \[\['working','Is it working\?'\],[^;]*\['startyear','Start of year'\]\];/); // L6 AD-X6
+    expect(src).toMatch(/const ADMIN_TABS = \[\['working','Is it working\?'\],[^;]*\['youthsetup','Youth Setup'\]\];/); // L6 AD-X6
     expect(src).not.toContain('admin-tabsel');
     expect(extractFn(src, 'renderAdminView')).toContain('_adminTabsHtml(_adminTab)');
   });
-  it('L6 AD-X6 (was 2026-10-14): the link page shows the tab list with Is it working? lit; an old link id opens that tab', async () => {
+  it('L6 AD-X6 (was 2026-10-14): the link page shows the tab list with Elvanto link lit; the link id opens that page', async () => {
     const src = loadIndexHtml();
-    expect(extractFn(src, 'renderLinkAdmin')).toContain("_adminTabsHtml('working')");
+    expect(extractFn(src, 'renderLinkAdmin')).toContain("_adminTabsHtml('link')");
     const gone: string[] = [];
     const S = { page: 'link-admin' };
-    const t = new Function('S', 'go', `let _adminTab = 'working', _adminScroll = null; const ADMIN_TAB_HOME = { errors: 'working', link: 'working' };
+    const t = new Function('S', 'go', `let _adminTab = 'working', _adminScroll = null; const ADMIN_TAB_HOME = { errors: 'working' }; const ADMIN_SUBS = []; let _setupQ;
 function _setupLeaveAsk() { return false; }
 ${extractFn(src, 'switchAdminTab')}
 return { sw: switchAdminTab, tab: () => _adminTab };`)(S, (p: string) => gone.push(p));
@@ -229,6 +229,6 @@ return { sw: switchAdminTab, tab: () => _adminTab };`)(S, (p: string) => gone.pu
     expect(gone).toEqual(['admin']);
     expect(t.tab()).toBe('working');
     await t.sw('link');
-    expect(t.tab()).toBe('working');
+    expect(gone).toEqual(['admin', 'link-admin']);
   });
 });

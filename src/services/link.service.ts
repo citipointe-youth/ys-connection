@@ -144,6 +144,8 @@ export interface ActionListRow { id: string; type: ActionType; status: Status; r
   createdAt: string; resultAt: string | null; /** Absent for the door login (CI-7). */ leaderName?: string; login?: string; hasNote: boolean;
   /** B3 / T-7, B17: the person (or group / flow row) of an `unclear` row or a first-timer, for link:admin only. */
   name?: string | null;
+  /** link:admin only: the day it is for (a report's own date), so two saves for one group read apart. */
+  serviceDate?: string | null;
   /** C-1 (F-37): 'failed' = a sent remove whose Elvanto note was not saved; missing otherwise. */
   note?: 'failed';
   /** S-1 / D7 (link:admin only): the consent fix/link screen's key: personId (consentFix), 'cr:'+personId (consentClear), 'cn:'+subId (consentLink). */
@@ -281,7 +283,7 @@ export const RECHECK_TEXT = { checking: 'Checking Elvanto…', saved: 'Saved in 
   'not-saved': 'Not saved in Elvanto. Send it again from the app if it is still needed.',
   // F1 (2026-10-22): a check-in in no room (see sync.service result): done, never "send it again".
   noRoom: 'Not in a room in Elvanto now. They may have been checked out, so nothing is sent. If they are still here, check them in at the door.',
-  unclear: (why: string) => `Still unclear: ${why} Check it in Elvanto, then tap It's in Elvanto or Not in Elvanto: send again.` } as const;
+  unclear: (why: string) => `Still unclear: ${why} Check it in Elvanto, then tap It's in Elvanto or Not in Elvanto.` } as const;
 
 export interface LinkServiceDeps {
   link: ILinkRepository; settings: ISettingsRepository; students: IStudentRepository; leaders: ILeaderRepository;
@@ -746,7 +748,7 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
     // 1. T10: the item's own screen must be usable (the batch envelope only checks that one is); X19: intake = admin + module
     // Rev 6: the Consents screen's two types = intake's gate; removeFromFlowStep = the flows screen + admin/oversight.
     if (it.type === 'recheck') throw new BadRequestError('Use Check again in Admin > Elvanto link.'); // L7: admin route only
-    if (it.type === 'unclearMark') throw new BadRequestError("Use It's in Elvanto or Not in Elvanto: send again, in Admin > Elvanto link."); // rev 27: the server queues it (resolveUnclear), never a phone
+    if (it.type === 'unclearMark') throw new BadRequestError("Use It's in Elvanto or Not in Elvanto, in Admin > Elvanto link."); // rev 27: the server queues it (resolveUnclear), never a phone
     if (it.type === 'rosterRefresh' || it.type === 'profileSet') throw new BadRequestError('Use Matching in Admin > Elvanto link.'); // rev 36: admin routes only
     const intake = isIntakeType(it.type);
     const consentType = isConsentType(it.type);
@@ -1318,7 +1320,7 @@ export function makeLinkService(d: LinkServiceDeps): LinkService {
       const doorLogin = isDoor(actor); // CI-7: tonight's rows only, and no names of who did what
       // Rev 36: a refresh that lost its lease wrote nothing, so it never asks "It's in Elvanto?" (the ids read still shows it).
       return rows.filter((r) => r.type !== 'recheck' && !(f.status === 'unclear' && r.type === 'rosterRefresh') && (!doorLogin || r.serviceDate === c.today)).map((r) => ({ id: r.id, type: r.type, status: r.status, reason: r.reason, // L7: a re-check shows on its own row
-        ...(c.admin ? { detail: r.detail } : {}), createdAt: r.createdAt, resultAt: r.resultAt,
+        ...(c.admin ? { detail: r.detail, serviceDate: r.serviceDate } : {}), createdAt: r.createdAt, resultAt: r.resultAt,
         ...(doorLogin ? {} : { leaderName: r.leaderName, login: logins.get(r.createdBy) ?? '' }), hasNote: r.hasNote === true, ...(names.has(r.id) ? { name: names.get(r.id) } : {}),
         ...(r.status === 'sent' && r.detail === NOTE_FAILED_DETAIL ? { note: 'failed' as const } : {}),
         ...(c.admin && fixKeyOf(r) ? { fixKey: fixKeyOf(r)! } : {}) }));

@@ -118,7 +118,7 @@ describe('pause lifegroup reminders (Y23)', () => {
   const cfg = (lifegroupReminders: 'on' | 'off', pauseUntil = '') => ({ ...base, preset: 'x', roles: { ...base.roles }, lifegroupReminders: { pauseUntil },
     modules: { ...base.modules, liveLink: true, notices: 'on', lifegroupReport: 'on', lifegroupReminders } });
   const html = (c: any) => new Function('MINISTRY_CONFIG_DEFAULTS_CLIENT', '_SETUP_NEEDS', 'md', 'p',
-    `const esc = (s) => String(s).replace(/"/g, '&quot;');\n${['_setupNoticesHtml', '_setupSw', '_setupNeed'].map((n) => extractFn(HTML, n)).join('\n')}\nreturn _setupNoticesHtml(md, 'junior-senior', p);`)(
+    `const helpTip = () => ''; const esc = (s) => String(s).replace(/"/g, '&quot;');\n${['_setupNoticesHtml', '_setupSw', '_setupNeed'].map((n) => extractFn(HTML, n)).join('\n')}\nreturn _setupNoticesHtml(md, 'junior-senior', p);`)(
     new Function(HTML.match(/^const MINISTRY_CONFIG_DEFAULTS_CLIENT = \{[\s\S]*?^\};/m)![0] + '\nreturn MINISTRY_CONFIG_DEFAULTS_CLIENT;')(), objOf('_SETUP_NEEDS'), c.modules, c.lifegroupReminders.pauseUntil) as string;
   it('the date box sits directly under the switch, only while it is on', () => {
     const h = html(cfg('on', '2027-01-27'));

@@ -32,9 +32,9 @@ const AUDIT_ROUTE_NAMES: Record<string, string> = { service: 'Youth service', gr
   connect: 'Connect forms', decision: 'Decision forms' };
 const CONSENT_RAISE = new Set(['consentSave', 'consentFix', 'consentLink', 'consentApprove', 'consentClear']);
 const LEADER_TOLD = 'Nothing to do; the leader was told to';
-const UNCLEAR_FIX = "Check it in Elvanto, then tap It's in Elvanto or Not in Elvanto: send again in Admin > Elvanto link.";
+const UNCLEAR_FIX = "Check it in Elvanto, then tap It's in Elvanto or Not in Elvanto in Admin > Elvanto link.";
 // L7 (2026-10-21): only where Check again is there: a RECHECK_TYPES row while the newest console lists recheck live.
-const RECHECK_FIX = "Tap Check again in Admin > Elvanto link. Or check it in Elvanto, then tap It's in Elvanto or Not in Elvanto: send again there.";
+const RECHECK_FIX = "Tap Check again in Admin > Elvanto link. Or check it in Elvanto, then tap It's in Elvanto or Not in Elvanto there.";
 // Y6a: steps only the person who built the setup can do end with this.
 const TELL = ' Tell the person who set up the console.';
 const CHECK_FORMS = 'Run Check forms in Admin > Youth Setup > Advanced (set once) > Elvanto for this location, then resend from New people not sent.';

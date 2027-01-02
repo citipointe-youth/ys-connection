@@ -159,7 +159,8 @@ describe('module switched off mid-session (final review minor 7)', () => {
   });
   // go('admin') can render before a later line runs, so the scroll target rides in as a parameter and is set before go().
   const adminNav = () => loadFns(['_icSetStart', 'switchAdminTab'],
-    `var S = { page: 'home' }; var _adminScroll = null, _adminTab = null, _setupOpen = {}; var _seen = null;
+    `${HTML.match(/^const ADMIN_SUBS = .*$/m)![0]}
+     var S = { page: 'home' }; var _setupQ = ''; var _adminScroll = null, _adminTab = null, _setupOpen = {}; var _seen = null;
      const ADMIN_TAB_HOME = { errors:'problems', unsent:'problems', system:'problems', loginActivity:'accounts', data:'newyear' };
      function _setupLeaveAsk() { return false; }
      function go(p) { _seen = { p, _adminScroll, _setupOpen }; }
@@ -172,7 +173,8 @@ describe('module switched off mid-session (final review minor 7)', () => {
   // Already on Admin: no go(), the scroll target is set before the view is rendered in place.
   it('already on the admin page: the tab and scroll target are set and the view renders without go()', async () => {
     const f = loadFns(['switchAdminTab'],
-      `var S = { page: 'admin' }; var _adminScroll = null, _adminTab = null, _setupOpen = {}, _adminData = null, _went = 0, _drawn = null;
+      `${HTML.match(/^const ADMIN_SUBS = .*$/m)![0]}
+       var S = { page: 'admin' }; var _setupQ = ''; function navPush() {} var _adminScroll = null, _adminTab = null, _setupOpen = {}, _adminData = null, _went = 0, _drawn = null;
        const ADMIN_TAB_HOME = { errors:'problems', unsent:'problems', system:'problems', loginActivity:'accounts', data:'newyear' };
        const API = { get: async () => ({}) };
        function _setupLeaveAsk() { return false; }

@@ -150,19 +150,21 @@
       "label": "Is it working?"
      },
      {
+      "id": "link",
+      "label": "Elvanto link"
+     },
+     {
       "id": "accounts",
       "label": "Accounts"
      },
      {
       "id": "youthsetup",
       "label": "Youth Setup"
-     },
-     {
-      "id": "startyear",
-      "label": "Start of year"
      }
     ],
     "youthSetup": [
+     "#su-q",
+     "#su-none",
      "#setup-save",
      "confirmSaveMinistrySetup()",
      "#su-modules",

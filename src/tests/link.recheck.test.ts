@@ -126,6 +126,15 @@ describe('L7: the console answer', () => {
     expect(await h.svc.recheckState(ADMIN, id)).toMatchObject({ state: 'not-saved', text: 'Not saved in Elvanto. Send it again from the app if it is still needed.' });
     expect(h.recorded).toEqual([]); // the re-check itself is never an Error log line
   });
+  it('the actions list carries serviceDate for an admin only', async () => {
+    const h = await setup();
+    await h.link.insertAction({ id: u(7003), type: 'checkIn', payload: {}, note: null, dedupeKey: 'sd:x', serviceDate: '2026-10-16', studentId: null,
+      personId: null, createdBy: DIR_ID, leaderId: null, leaderName: 'Dana Day' });
+    const of = async (who: typeof ADMIN) => (await h.svc.listActions(who, { ids: [u(7003)] }))[0]!;
+    expect((await of(ADMIN)).serviceDate).toBe('2026-10-16');
+    expect(await of(OVERSIGHT)).toMatchObject({ id: u(7003) }); // their own row
+    expect(await of(OVERSIGHT)).not.toHaveProperty('serviceDate');
+  });
   it('still unclear: any other refusal keeps the row unclear and says why, then Landed / Not landed', async () => {
     const h = await setup();
     const { id } = await h.svc.recheckUnclear(ADMIN, h.a.id);
@@ -133,7 +142,7 @@ describe('L7: the console answer', () => {
     await h.result([{ id, outcome: 'refused', reason: 'console-cannot-read', detail: "The console couldn't read Elvanto." }]);
     expect(await h.link.getAction(h.a.id)).toMatchObject({ status: 'unclear' });
     expect(await h.svc.recheckState(ADMIN, id)).toMatchObject({ state: 'unclear',
-      text: "Still unclear: The console couldn't read Elvanto. Check it in Elvanto, then tap It's in Elvanto or Not in Elvanto: send again." });
+      text: "Still unclear: The console couldn't read Elvanto. Check it in Elvanto, then tap It's in Elvanto or Not in Elvanto." });
     expect(h.recorded).toEqual([]);
     // and the admin may ask again
     expect((await h.svc.recheckUnclear(ADMIN, h.a.id)).id).not.toBe(id);

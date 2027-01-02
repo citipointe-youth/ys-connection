@@ -334,7 +334,7 @@ describe('L2-SPA T13 unclear age; LT-B7', () => {
     expect(loadFns(['_lkAge'], '', ['_lkAge'])._lkAge('nope')).toBe('');
   });
   it('each unclear row carries its muted age', () => {
-    expect(extractFn(HTML, '_lkAdmStatusHtml')).toContain('<span class="lk-d">${esc(_lkAge(a.createdAt))}</span>');
+    expect(extractFn(HTML, '_lkAdmSavesHtml')).toContain('<span class="lk-d lk-age">${esc(_lkAge(a.createdAt))}</span>');
   });
   // LT-B7 repro (fake-console shape): a needs-you intake row with no person yet, held on two dates, keeps the same row key.
   const r7 = row({ personId: null, status: 'needs-you', reason: 'Waiting for parent form', title: 'Sample Dummyton (Grade 9)' });

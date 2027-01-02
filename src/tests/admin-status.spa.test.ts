@@ -112,8 +112,8 @@ describe('the five named states (spec 2.4), as one-line rows', () => {
       ['Drop home forms not matched', '1', "_awOpen('unm')"],
       ['No consent mark', '1 to do', "_awOpen('nc')"],
       ['Families waiting', '3', "_ikOpenNeed();go('link-intake')"],
-      ['Saves to check in Elvanto', '1', "_awOpen('pc')"],
-      ['First-timers not in Elvanto', '2', "_awOpen('pc')"],
+      ['Saves to check in Elvanto', '1', "go('link-admin')"],
+      ['First-timers not in Elvanto', '2', "go('link-admin')"],
       ['Do not contact not fully on', 'Finish Matching', "go('link-admin')"],
     ]);
     expect(headline(html)).toBe('8 problems'); expect(hdTone(html)).toBe('bad');
@@ -135,15 +135,18 @@ describe('item 2 (25 Dec 2026): people to match', () => {
     expect(needs({ none: 0, ambiguous: 0 }, true)).toEqual([['Do not contact not fully on', 'Finish Matching', "go('link-admin')"]]);
     expect(needs(undefined, true)).toEqual([['Do not contact not fully on', 'Finish Matching', "go('link-admin')"]]);
   });
-  it('_lkGoMatch opens Matching on that tab and scrolls to it', () => {
-    vi.useFakeTimers();
+  it('_lkGoMatch opens Matching on that tab and the page scrolls to it once loaded', async () => {
     const E = { went: [] as string[], scrolled: 0 };
     (globalThis as any).__gm = E;
-    const f = loadFns(['_lkGoMatch'], `var LINK = { adm: null }; function _lkAdmFresh() { return { mf: 'none', roster: null }; }
-      function go(p) { globalThis.__gm.went.push(p); }
-      var document = { getElementById: (id) => (id === 'lk-adm-match' ? { scrollIntoView: () => { globalThis.__gm.scrolled++; } } : null) };`, ['_lkGoMatch', 'LINK']);
+    const f = loadFns(['_lkGoMatch', 'renderLinkAdmin'], `var LINK = { adm: null }; function _lkAdmFresh() { return { mf: 'none', roster: null }; }
+      var S = { page: 'link-admin' }; function go(p) { globalThis.__gm.went.push(p); }
+      function setApp() {} function shell(h) { return h; } function icN() { return ''; } function _adminTabsHtml() { return ''; } function _lkPill() { return ''; }
+      function _lkTop() { return ''; } function _lkAdminHtml() { return ''; } async function _lkAdmLoadActs() {} async function _lkAdmLoadRoster() {}
+      function _lkAdmLoadDecl() {} function _attnLoad() {} function _lkAdmSavesHtml() { return 'saves'; }
+      var document = { getElementById: (id) => (id === 'lk-adm-match' ? { scrollIntoView: () => { globalThis.__gm.scrolled++; } } : null) };`, ['_lkGoMatch', 'renderLinkAdmin', 'LINK']);
     f._lkGoMatch('ambiguous');
-    vi.runAllTimers(); vi.useRealTimers();
+    await f.renderLinkAdmin();
+    await f.renderLinkAdmin(); // a later visit does not jump again
     expect([E.went, E.scrolled, f.LINK.adm.mf]).toEqual([['link-admin'], 1, 'ambiguous']);
   });
 });
@@ -316,13 +319,19 @@ describe('Tonight and More', () => {
     expect(rows(page({ tonightOn: true, tnErr: true }), 'Tonight')[0]).toMatchObject({ state: 'Try again', click: '_tonightLoad()' });
     expect(rows(page({ tonightOn: false, tn }), 'Tonight')).toEqual([]);
   });
-  it('More: one Error log row with the tier counts, then the link page and Import', () => {
+  it('Tonight draws nothing when every count is zero, and draws when one is not', () => {
+    const zero = { t: { checkins: { n: 0, problems: [] }, reports: { n: 0, problems: [] }, flows: { n: 0, problems: [] } }, np: { n: 0, names: [] } };
+    expect(rows(page({ tonightOn: true, tn: zero }), 'Tonight')).toEqual([]);
+    const one = { ...zero, t: { ...zero.t, reports: { n: 1, problems: [] } } };
+    expect(rows(page({ tonightOn: true, tn: one }), 'Tonight').map((r) => r.label)).toContain('Reports · 1');
+  });
+  it('More: one Error log row with the tier counts, then Import and Start of year', () => {
     const errs = [err({ id: 'a' }), err({ id: 'b', tier: 'later' }), err({ id: 'c', tier: 'later' }), err({ id: 'd', tier: 'fyi', line2: 'Nothing to do if rare.' })];
     expect(rows(page({ errs }), 'More').map((r) => [r.label, r.state, r.click])).toEqual([
-      ['Error log', '1 now · 2 later · 1 info', "_awOpen('log')"], ['Elvanto link', 'Matching, activity', "go('link-admin')"], ['Import a file', '', "switchAdminTab('import')"]]);
+      ['Error log', '1 now · 2 later · 1 info', "_awOpen('log')"], ['Import a file', '', "switchAdminTab('import')"], ['Start of year', '', "switchAdminTab('startyear')"]]);
     expect(rows(page({ errs: [] }), 'More')[0]!.state).toBe('Empty');
     expect(rows(page({ errs: null, elErr: 'x' }), 'More')[0]!.state).toBe("Couldn't load");
-    expect(rows(page({ link: false, imp: false }), 'More').map((r) => r.label)).toEqual(['Error log']);
+    expect(rows(page({ link: false, imp: false }), 'More').map((r) => r.label)).toEqual(['Error log', 'Start of year']);
   });
   it('No consent mark with nothing to do sits under More with its no-action count', () => {
     expect(rows(page({ nc: [{ contact: 'unmarked', nc: { bucket: 'leader' } }] }), 'More')[1]).toMatchObject({ label: 'No consent mark', state: '1 no action', click: "_awOpen('nc')" });

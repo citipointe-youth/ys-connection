@@ -178,7 +178,7 @@ describe('L3-3 (C7): Elvanto words', () => {
     expect(html).toContain("esc(r.reason || 'Not landed yet')");
   });
   it('the Landed / Not landed button and toast words are gone from the unclear flow', () => {
-    expect(html).toContain("toast(u.landed ? 'Marked: in Elvanto' : 'Marked: send again')");
+    expect(html).toContain("toast(u.landed ? 'Marked: in Elvanto' : 'Marked: not in Elvanto')");
     expect(html).not.toMatch(/'Marked Saved'|'Marked Not landed'|Landed in Elvanto\?/);
   });
 });

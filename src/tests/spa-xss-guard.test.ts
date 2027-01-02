@@ -16,7 +16,9 @@ const PROPS = 'name|notes?|text|address|answers?|label|title|reason|firstName|la
 const SAFE_WRAPPERS = new Set(['esc', '_icJs', 'phoneLink', '_lkNoteCount', 'localeCompare', 'includes', 'indexOf', 'startsWith', 'has', 'get', 'test']);
 const NON_RENDER_AFTER = /^\s*(\)*\s*(\?|&&|===?|!==?|(\|\||&&)[^?:`]*\?)|\.(length|localeCompare|includes|indexOf|startsWith|toLowerCase|trim|split)\b)/;
 // Lines reviewed and accepted (value is a constant or already-safe HTML). Keep this short.
-const ALLOW: Record<number, string> = {};
+const ALLOW: Record<number, string> = {
+  16447: '_lkAdmSavesHtml: leaderName sits in an array that is .filter(Boolean).map(esc) before the join',
+};
 
 type Hit = { line: number; prop: string; expr: string };
 

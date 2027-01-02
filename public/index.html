@@ -1090,7 +1090,7 @@ button.npn-h{cursor:pointer}
 .lk-ff{flex-wrap:nowrap}.lk-ff .fc{min-height:36px;flex:1 1 0;padding:6px 2px;font-size:13px;white-space:nowrap;text-align:center}
 .lk-cf{gap:4px}.lk-cf .fc{font-size:12px;padding:6px 0;min-width:0} /* six chips fit a 375px phone */
 @media(pointer:coarse){.lk-ff .fc{min-height:44px}} /* impeccable 2026-10-24 #7: back to the I1 44px chip ruling (36px above won on order) */
-.lk-acts{display:flex;gap:8px;justify-content:flex-end}
+.lk-acts{display:flex;gap:8px;justify-content:flex-end}.lk-uc{flex-wrap:wrap}@media(max-width:379.98px){.lk-uc{gap:6px}.lk-uc .btn{padding-left:8px;padding-right:8px}}.lk-age{flex:none}#lk-adm-saves .lk-log-row:last-child{border-bottom:0;padding-bottom:0}.su-hide{display:none!important}
 /* Rev 36: a grade or gender select at btn-sm size, on the row's own button line; what it says goes under the line (order). */
 .fs.ng-sel{width:auto;height:30px;padding:0 20px 0 7px;font-size:13px;border-radius:6px;background-position:right 6px center}.fs.ng-sel:disabled{opacity:.45}
 .ng-said{display:flex;flex-wrap:wrap;align-items:center;gap:6px;flex-basis:100%;order:1;margin:0}.ng-said>span{display:flex;gap:6px}
@@ -2103,10 +2103,10 @@ function _egDraw() {
 function _egTs(e) { _egTouchX = e.touches[0].clientX; }
 function _egTe(e) { if (_egTouchX == null) return; const dx = e.changedTouches[0].clientX - _egTouchX; _egTouchX = null; if (Math.abs(dx) > 48) _egGo(dx < 0 ? 1 : -1); }
 
-function go(page) {
+function go(page, keep) { // keep: switchAdminTab already picked what opens, so no landing reset
   if (page !== S.page && _setupLeaveAsk(() => go(page))) return; // QA 27
   if (page !== S.page) navPush();
-  _navLanding(page);
+  if (!keep) _navLanding(page);
   S.page = page;
   render();
 }
@@ -2120,6 +2120,7 @@ function _navLanding(page) {
     _ikLeave();
     Object.assign(LINK.ik, { key: null, det: null, detErr: null, pick: null, date: null, list: null, saErr: {}, hubQ: '', hubFam: null, hubKid: 0 });
   }
+  if (page === 'admin' && ADMIN_SUBS.includes(_adminTab)) _adminTab = ADMIN_TAB_HOME[_adminTab]; // never reopens on Import, Login activity or Start of year
   if (page === 'bus') { BUS.tab = null; } // BB-12: renderBus lands a driver on My car, everyone else on Board
 }
 // ── NAV HISTORY (S3, 2026-10-15) ── every screen change and sub-screen open pushes a lightweight snapshot + a
@@ -2128,7 +2129,7 @@ const NAV = { stack: [] };
 function _navSnap() {
   const p = S.page, I = p === 'link-intake' ? LINK.ik : null; // intake: one hub screen, only an open family (i) matters
   return { p, g: p === 'link-groups' && LINK.gid ? (LINK.rf ? 2 : 1) : 0, gid: p === 'link-groups' ? LINK.gid : null, i: I && I.key ? 1 : 0,
-    t: null, d: null, c: null };
+    t: p === 'admin' && ADMIN_SUBS.includes(_adminTab) ? _adminTab : null, d: null, c: null };
 }
 function _navSame(a, b) { return a.p === b.p && a.g === b.g && a.gid === b.gid && a.i === b.i && a.t === b.t && a.d === b.d && a.c === b.c; }
 function navPush() {
@@ -2180,6 +2181,7 @@ function _navPop(e) {
   const same = s.p === S.page;
   S.page = s.p;
   NAV.restore = s.y ? { p: s.p, y: s.y, until: Date.now() + 3000 } : null; // FL-X2: setApp scrolls back once painted
+  if (s.p === 'admin') _adminTab = s.t || ADMIN_TAB_HOME[_adminTab] || _adminTab;
   if (s.p === 'link-groups') { LINK.gid = s.gid || null; LINK.rf = null; if (same) { _lkPaintGroups(); _navRestore(); return; } }
   if (s.p === 'link-intake' && LINK.ik) {
     const I = LINK.ik;
@@ -5611,6 +5613,7 @@ function _attnCounts(r, now) {
     waiting: acts.filter((a) => a.type === 'firstTimerCheckIn' && (a.status === 'pending' || a.status === 'claimed')
       && now - Date.parse(a.createdAt) > 36e5).length,
     offlineAt: c && c.lastSeenAt && !c.online ? c.lastSeenAt : null,
+    match: r.st && r.st.matching ? r.st.matching.none + r.st.matching.ambiguous : 0, // the Elvanto link tab's badge
     dnc: !!(r.st && r.st.dncReady === false), // Y6c: roster never pushed, or active students unmatched
     // Y6c: the name only ("Elvanto link token: not set" reads as "Elvanto link token"), so the line is one plain sentence.
     fix: ((r.setup && r.setup.checks) || []).filter((x) => x && x.state === 'fix').map((x) => String(x.label || x.id).split(': ')[0]),
@@ -5661,7 +5664,7 @@ function _attnHtml(a) {
     + L.map(([t, on, key, n]) => `<div class="row" style="gap:8px;padding:2px 0">` + (on ? `<div role="button" tabindex="0" onclick="${key === 'needsYou' ? '_ikOpenNeed();' : ''}${on}" style="flex:1;padding:5px 0;cursor:pointer;color:var(--accent-press)">${esc(t)} ›</div>` : `<div style="flex:1;padding:5px 0">${esc(t)}</div>`)
       + (key ? `<button type="button" class="btn btn-secondary" style="padding:2px 8px;font-size:var(--f-12)" onclick="_attnDismiss('${key}',${Number(n)})">Dismiss</button>` : '') + '</div>').join('') + '</div>';
 }
-function _attnBadges(a) { return a ? { problems: a.errors + a.unsent + a.fix.length, link: a.unclear + a.waiting } : {}; }
+function _attnBadges(a) { return a ? { problems: a.errors + a.unsent + a.fix.length, link: a.unclear + a.waiting + (a.match || 0) } : {}; }
 function _attnSlot(u) { return _seesAll(u) ? `<div id="home-attn">${_attnHtml(_attnMine())}</div>` : ''; }
 // ponytail: one reload a minute per login (up to 7 small reads, admin/oversight only); a shared /batch section if it ever bites.
 let _attnBusy = null; // the read in flight: a second call meanwhile (stale paint + revalidate, Home then Admin) waits for it
@@ -8981,10 +8984,13 @@ async function renderAdmin() {
   renderAdminView(settings, users, history);
 }
 
-// L6 AD-X6: four tabs; add new admin tabs here only.
-const ADMIN_TABS = [['working','Is it working?'],['accounts','Accounts'],['youthsetup','Youth Setup'],['startyear','Start of year']];
-// Old tab ids still open (Home links, error-log text, bookmarks): each lights the tab that holds it now. loginActivity and import stay sub-views.
-const ADMIN_TAB_HOME = { problems:'working', errors:'working', unsent:'working', system:'working', link:'working', import:'working', newyear:'startyear', data:'startyear', loginActivity:'accounts' };
+// L6 AD-X6: four tabs; add new admin tabs here only. 2 Jan 2027 (Tom): Elvanto link has its own tab (the page link-admin, only while the link is on);
+// Start of year, a yearly job, is a row under More in Is it working?.
+const ADMIN_TABS = [['working','Is it working?'],['link','Elvanto link'],['accounts','Accounts'],['youthsetup','Youth Setup']];
+// Old tab ids still open (Home links, error-log text, bookmarks): each lights the tab that holds it now.
+const ADMIN_TAB_HOME = { problems:'working', errors:'working', unsent:'working', system:'working', import:'working', startyear:'working', newyear:'startyear', data:'startyear', loginActivity:'accounts' };
+// The sub-views: opened from a row, and Back returns to the tab that holds them.
+const ADMIN_SUBS = ['loginActivity', 'import', 'startyear'];
 let _adminScroll = null; // the Problems section an old id asked for; renderAdminView scrolls to it once
 // L6 CI-X3: Tonight = what went to Elvanto tonight, one row per kind; a kind with problems opens and names them.
 // t: GET /link/tonight (server-scoped); np: L5's GET /intake/new-people `tonight` ({ n, names }), null when off or absent.
@@ -9055,8 +9061,9 @@ function _accDangerHtml(u) {
 function _adminTabsHtml(cur) {
   const b = typeof _attnBadges === 'function' ? _attnBadges(_attnMine()) : {}; // Y6b: the Home "Needs attention" counts
   cur = ADMIN_TAB_HOME[cur] || cur;
-  b.working = (b.problems || 0) + (b.link || 0); // L6: the link page and Problems both live in Is it working?
-  return `<div class="tbbar admin-tabs adm-tabs">${ADMIN_TABS.map(([id, label]) => `<button class="tbbtn ${cur === id ? 'on' : ''}" onclick="switchAdminTab('${id}')">${esc(label)}${b[id] ? ` <span class="pill warn">${Number(b[id])}</span>` : ''}</button>`).join('')}</div>`;
+  // The page's own headline count once it has loaded, so the badge and "n problems" never differ.
+  b.working = typeof _aw !== 'undefined' && _aw.n != null ? _aw.n : (b.problems || 0) + (b.link || 0);
+  return `<div class="tbbar admin-tabs adm-tabs">${ADMIN_TABS.filter(([id]) => id !== 'link' || _modOn('liveLink')).map(([id, label]) => `<button class="tbbtn ${cur === id ? 'on' : ''}" onclick="switchAdminTab('${id}')">${esc(label)}${b[id] ? ` <span class="pill warn">${Number(b[id])}</span>` : ''}</button>`).join('')}</div>`;
 }
 async function renderAdminView(settings, users, history) {
   history = history || _adminData.history || [];
@@ -9133,6 +9140,7 @@ async function renderAdminView(settings, users, history) {
   if (_adminTab === 'working') body += `<div id="aw">${_awHtml(_awModel())}</div>`;
 
   setApp(shell(body));
+  if (_adminTab === 'youthsetup' && _setupQ) _setupFind(_setupQ);
   if (_adminTab === 'import') _offLoad();
   if (_adminTab === 'working') {
     _usLoad(); _elLoad(); renderSystemCheck(); _ncMarkLoad(); _ngLoad(); // Y25
@@ -9390,8 +9398,9 @@ function _elRowHtml(r, seenAt) {
     + (n > 1 && !r.counted ? `<span class="chip" style="background:var(--surface-2)">×${n}</span>` : '')
     + `<span class="el-when">${esc(Date.now() - Date.parse(r.lastSeen) > 1728e5 ? 'Last on ' + fmtDay(r.lastSeen) : _laRelTime(r.lastSeen))}</span>`; // 2+ days old: the date, so an old line is not read as today's
   const who = (r.category === 'reconcile' && r.code !== 'recon-failed') || r.category === 'audit' ? `<button type="button" class="btn btn-secondary btn-sm el-who" onclick="elWho('${esc(r.code)}')">Who?</button>` : '';
+  const open = /^(unclear|lease-lost)$/.test(r.code) ? `<button type="button" class="btn btn-secondary btn-sm" onclick="closeModal();go('link-admin')">Open</button>` : ''; // where it is settled
   return `<div class="li rc${r.ignored ? ' ign' : ''}"><div class="el-top"><span class="el-msg">${esc(r.line1)}</span>${meta}</div><div class="help-text">${esc(r.line2)}</div>
-    <div class="rc-foot">${who}<button class="btn btn-secondary btn-sm" onclick="elFlag('${id}',{ignored:${!r.ignored}})">${r.ignored ? 'Stop ignoring' : 'Ignore'}</button><button class="btn btn-secondary btn-sm" id="el-del-${id}" onclick="elDelete('${id}')">Delete</button></div></div>`;
+    <div class="rc-foot">${who}${open}<button class="btn btn-secondary btn-sm" onclick="elFlag('${id}',{ignored:${!r.ignored}})">${r.ignored ? 'Stop ignoring' : 'Ignore'}</button><button class="btn btn-secondary btn-sm" id="el-del-${id}" onclick="elDelete('${id}')">Delete</button></div></div>`;
 }
 function _elBodyHtml(rows, showIgnored, seenAt) {
   const all = rows || [];
@@ -9442,12 +9451,7 @@ async function elWho(code) {
 }
 // end elWho
 // T10: Match on an unmatched roster name closes the sheet and opens Admin > Elvanto link > Matching, Unmatched filter.
-function elMatch() {
-  closeModal();
-  if (!LINK.adm) LINK.adm = _lkAdmFresh();
-  LINK.adm.mf = 'none';
-  go('link-admin');
-}
+function elMatch() { closeModal(); _lkGoMatch('none'); }
 // r21 L6b (T9): Send again queues the app's own change once more (the console checks Elvanto first, so nothing is sent twice).
 let _elRs = [];
 function _elRsBtn(body) {
@@ -9657,6 +9661,28 @@ let _logoModeOverride = null;
 const _SETUP_OPEN_DEFAULT = { modules: true, service: true };
 let _setupOpen = { ..._SETUP_OPEN_DEFAULT };
 function _setupToggle(id) { _setupOpen[id] = !_setupOpen[id]; _setupRerender(); }
+// The Youth Setup search: shows only the settings whose words match, in their cards. Filters the drawn page, so an unsaved draft is untouched.
+let _setupQ = '';
+function _setupFind(q) {
+  _setupQ = q;
+  const on = !!String(q).trim(), hit = (el) => _matchesQuery(el.textContent + ' ' + (el.dataset.k || ''), q);
+  // A heading that matches keeps everything under it, up to the next one.
+  const walk = (box) => { let sec = false, any = false;
+    for (const el of box.children) {
+      const head = el.classList.contains('sh'); if (head) sec = on && hit(el);
+      const show = !on || sec || (head ? false : el.classList.contains('fg') || !el.children.length || el.tagName === 'LABEL' ? hit(el) : walk(el));
+      if (!on && el.children.length) walk(el);
+      el.classList.toggle('su-hide', !show); any = any || show;
+    }
+    return any; };
+  let n = 0;
+  document.querySelectorAll('.su-card').forEach((c) => {
+    const body = c.querySelector('.drop-body'), all = on && hit(c.querySelector('.drop-head .sh')), keep = walk(body) || all;
+    if (all) body.querySelectorAll('.su-hide').forEach((x) => x.classList.remove('su-hide'));
+    c.classList.toggle('su-hide', !keep); c.classList.toggle('open', on ? keep : !!_setupOpen[c.id.slice(3)]); if (keep) n++;
+  });
+  const none = document.getElementById('su-none'); if (none) none.hidden = n > 0;
+}
 function _setupRerender() { renderAdminView(_adminData.settings, _adminData.users, _adminData.history); }
 // headerActionHtml (optional) renders in the same row as the title, right-
 // aligned. Its own onclick must
@@ -10099,7 +10125,8 @@ function _youthSetupBody(settings, users) {
   // 2026-10-27: Login style replaces the cohort model, the Grade/Quad toggles, Junior/Senior logins, the presets row and
   // the account-layout button. The stored fields stay; _applyLoginStyle writes them.
   // L6 T13 (VA-B4, DS-B2): the one Save control, always in the page (reserved height) so nothing shifts when it appears.
-  let b = `<div class="setup-bar${_setupDirty() ? ' dirty' : ''}"><span class="lk-d">Unsaved changes</span><button type="button" id="setup-save" class="btn btn-primary btn-sm" onclick="confirmSaveMinistrySetup()">Save</button></div>` + _setupErrHtml()
+  let b = `<div class="sbar"><span class="si">${icS('search')}</span><input id="su-q" type="search" placeholder="Search settings" aria-label="Search settings" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="search" value="${esc(_setupQ)}" oninput="_setupFind(this.value)"></div><p class="lk-sub" id="su-none" hidden>Nothing matches.</p>`
+    + `<div class="setup-bar${_setupDirty() ? ' dirty' : ''}"><span class="lk-d">Unsaved changes</span><button type="button" id="setup-save" class="btn btn-primary btn-sm" onclick="confirmSaveMinistrySetup()">Save</button></div>` + _setupErrHtml()
     + _setupCard('modules', 'Modules', `
     ${_setupSw('connectionAudit', 'Connection Audit', 'A yearly report of how students move from first contact to committed.', mv('connectionAudit'), "_setupSet('modules.connectionAudit', this.checked)", _setupNeed(md, 'connectionAudit'))}
     ${_setupSw('lifegroups', lv('smallGroupPlural'), 'Small-group attendance and stats.', mv('lifegroups'), "_setupSet('modules.lifegroups', this.checked)")}
@@ -10120,7 +10147,7 @@ function _youthSetupBody(settings, users) {
   b += _setupCard('service', 'Service', `
     <div class="fg"><label class="fl" for="fl-service-day">Service day ${helpTip('The night your main service runs, e.g. Friday. The app uses it to work out terms and the Home screen\'s "Not Seen Last…" reminders.')}</label>
       <select id="fl-service-day" class="fs" onchange="_setupSetNum('structure.serviceDayOfWeek', this.value)">${dayOpts}</select></div>
-    <div class="fg"><label class="fl" for="fl-consent-closes-at">Consent closes at ${helpTip('The time on the service day when parents can no longer reply to the consent text, e.g. 09:00.')}</label>
+    <div class="fg" data-k="cutoff deadline"><label class="fl" for="fl-consent-closes-at">Consent closes at ${helpTip('The time on the service day when parents can no longer reply to the consent text, e.g. 09:00.')}</label>
       <input id="fl-consent-closes-at" class="fi" type="time" value="${esc(st.consentCutoff != null ? st.consentCutoff : dst.consentCutoff)}" onchange="_setupSet('structure.consentCutoff', this.value)"></div>
     `);
 
@@ -10325,9 +10352,9 @@ function _setupNeed(md, k) {
   const miss = (_SETUP_NEEDS[k] || []).find((x) => !(v(x) === true || v(x) === 'on' || v(x) === 'admin') || _setupNeed(md, x));
   return miss ? `Needs ${words[miss]}. Turn ${words[miss]} on first.` : '';
 }
-// One module switch with its one-line description (or, when greyed, what it needs) under it. sub = indented under its parent.
+// One module switch, its description behind the "?" (or, when greyed, what it needs under it). sub = indented under its parent.
 function _setupSw(k, label, desc, on, swChange, need, sub) {
-  return `<label class="fg" style="display:flex;align-items:flex-start;gap:8px;cursor:${need ? 'default' : 'pointer'}${sub ? ';margin-left:28px' : ''}"><input type="checkbox" style="margin-top:3px" id="setup-${k}" ${!need && on ? 'checked' : ''} ${need ? 'disabled' : ''} onchange="${swChange}"> <span${need ? ' style="opacity:.7"' : ''}>${esc(label)}<span class="help-text" style="display:block;margin:0">${esc(need || desc)}</span></span></label>`;
+  return `<label class="fg" style="display:flex;align-items:flex-start;gap:8px;cursor:${need ? 'default' : 'pointer'}${sub ? ';margin-left:28px' : ''}"><input type="checkbox" style="margin-top:3px" id="setup-${k}" ${!need && on ? 'checked' : ''} ${need ? 'disabled' : ''} onchange="${swChange}"> <span${need ? ' style="opacity:.7"' : ''}>${esc(label)}${need ? `<span class="help-text" style="display:block;margin:0">${esc(need)}</span>` : ' ' + helpTip(desc)}</span></label>`;
 }
 // End of night: how new people get a follow-up leader. Two radios under New person; a stored value missing reads as End of night.
 function _setupFollowUpHtml(md) {
@@ -10653,11 +10680,14 @@ let _adminData = { settings: {}, users: [], history: [] };
 
 async function switchAdminTab(tab, scrollTo) {
   if (_setupLeaveAsk(() => switchAdminTab(tab, scrollTo))) return; // QA 27
-  // L6: the Elvanto link page (link-admin) is reached from a row in Is it working?; an old 'link' id opens that tab.
+  if (tab === 'link') { go('link-admin'); return; } // the Elvanto link tab is its own page
   // 2026-10-22 (RV1 B1): an old id opens the tab that holds it (errors/unsent/system also scroll to their section).
   _adminScroll = scrollTo || { errors:'err-log', unsent:'unsent-list', system:'sys-check' }[tab] || null;
-  _adminTab = tab === 'loginActivity' || tab === 'import' ? tab : ADMIN_TAB_HOME[tab] || tab;
-  if (S.page !== 'admin') { go('admin'); return; }
+  const to = ADMIN_SUBS.includes(tab) ? tab : ADMIN_TAB_HOME[tab] || tab;
+  _setupQ = '';
+  if (S.page !== 'admin') { _adminTab = to; go('admin', true); return; }
+  if (ADMIN_SUBS.includes(to) && to !== _adminTab) navPush(); // Back closes the sub-view
+  _adminTab = to;
   // Re-entering Youth Setup always starts from the server's current state, not
   // whatever was left over from an earlier visit this session.
   if (tab === 'youthsetup') { _setupFlowSteps = undefined; _arLast = undefined; _setupDraft = null; _setupServiceMinAttendance = null; _setupTermGapDays = null; _setupErr = null; _setupOpen = { ..._SETUP_OPEN_DEFAULT }; }
@@ -13464,7 +13494,7 @@ function _ahRows(st, now) {
 }
 // Admin health round (10 Dec 2026): the state behind Is it working?. Loaders fill it, then _awPaint() redraws #aw.
 // ngL = the no-grade sheet's rows as opened (a saved row stays until it is reopened); ngE = the grade/gender saves, by 'id:field'.
-const _aw = { nc: null, unm: null, tn: null, tnErr: false, ncG: null, ng: null, ngL: null, ngE: {} };
+const _aw = { n: null, nc: null, unm: null, tn: null, tnErr: false, ncG: null, ng: null, ngL: null, ngE: {} };
 // Y25: students in no grade or gender group, so in no list. A failed read leaves null (no line).
 async function _ngLoad() {
   try {
@@ -13538,7 +13568,11 @@ function _awModel() {
     nc: _aw.nc, unm: _modOn('busConsentForm') ? _aw.unm : null, setup: SETUP.status, setupErr: SETUP.error, tn: _aw.tn, tnErr: _aw.tnErr,
     tonightOn: _awTonightOn(), link, imp: _canImport(S.user), intake: _modOn('intakeAdmin'), ng: _aw.ng };
 }
-function _awPaint() { const el = document.getElementById('aw'); if (el) el.innerHTML = _awHtml(_awModel()); }
+function _awPaint() {
+  const el = document.getElementById('aw'); if (!el) return;
+  const m = _awModel(), was = _aw.n; el.innerHTML = _awHtml(m); _aw.n = m.n;
+  const t = _aw.n !== was && document.querySelector('.admin-tabs'); if (t) t.outerHTML = _adminTabsHtml(_adminTab);
+}
 // One pure function for the page: a headline, then Needs you (every action item), Health, Tonight and More. One row style
 // everywhere: dot · label · short state · ›. A row with something behind it opens a sheet (_awOpen) or a page; nothing deeper.
 function _awHtml(m) {
@@ -13564,8 +13598,8 @@ function _awHtml(m) {
   const nc = m.nc ? _ncGroups(m.nc) : null;
   if (nc && nc.todo) N.push(['warn', 'No consent mark', nc.todo + ' to do', "_awOpen('nc')"]);
   if (a && a.needsYou && m.intake) N.push(['warn', a.needsYou === 1 ? 'Family waiting' : 'Families waiting', String(a.needsYou), "_ikOpenNeed();go('link-intake')"]);
-  if (a && a.unclear) N.push(['warn', 'Saves to check in Elvanto', String(a.unclear), "_awOpen('pc')"]);
-  if (a && a.waiting) N.push(['warn', 'First-timers not in Elvanto', String(a.waiting), "_awOpen('pc')"]);
+  if (a && a.unclear) N.push(['warn', 'Saves to check in Elvanto', String(a.unclear), "go('link-admin')"]);
+  if (a && a.waiting) N.push(['warn', 'First-timers not in Elvanto', String(a.waiting), "go('link-admin')"]);
   // Item 2 (25 Dec 2026): the count replaces the Do not contact row (Matching is its fix too); an old server or a never-pushed roster keeps that row.
   const mt = m.st && m.st.matching, nm = mt ? mt.none + mt.ambiguous : 0;
   if (nm) N.push(['warn', nm === 1 ? '1 person to match' : nm + ' people to match', '', `_lkGoMatch('${mt.none ? 'none' : 'ambiguous'}')`]);
@@ -13581,9 +13615,11 @@ function _awHtml(m) {
     : H && !H.seen ? ['off', "Can't tell. Waiting for the PC."]
     : H && !H.h ? ['off', typeof m.st.consoleLinkRev === 'number' && m.st.consoleLinkRev < 32 ? "Can't tell yet. The console needs an update to report." : "Can't tell yet. Waiting for the PC's first report."]
     : ['ok', 'All good'];
-  // Tonight: four rows; a kind with problems opens them.
+  m.n = n || (hd[0] === 'ok' ? 0 : null); // the tab badge; null = not known yet
+  // Tonight: four rows; a kind with problems opens them. Nothing sent and nothing wrong = no section.
   let T = '';
-  if (m.tonightOn) {
+  const tnQuiet = m.tn && ![m.tn.t.checkins, m.tn.t.reports, m.tn.t.flows, m.tn.np].some((x) => x && (Number(x.n) || Number(x.more) || (x.problems || []).length));
+  if (m.tonightOn && !tnQuiet) {
     if (m.tn) {
       const g = (k, label) => { const x = m.tn.t[k] || { n: 0 }, p = (x.problems || []).length + (Number(x.more) || 0);
         return row(p ? 'warn' : 'ok', label + ' · ' + Number(x.n || 0), p ? p + ' not in' : 'All in', p ? "_awOpen('tn')" : ''); };
@@ -13591,11 +13627,11 @@ function _awHtml(m) {
       T = g('checkins', 'Check-ins') + (np ? row('', 'New people · ' + Number(np.n), '', (np.names || []).length ? "_awOpen('tn')" : '') : '') + g('reports', 'Reports') + g('flows', 'Flow steps');
     } else T = m.tnErr ? row('off', "Couldn't load Tonight", 'Try again', '_tonightLoad()') : row('', 'Tonight', '…', '');
   }
-  // More: the Error log (every tier), the no-action consent groups, the Elvanto link page, Import.
+  // More: the Error log (every tier), the no-action consent groups, Import, Start of year.
   const v = m.errs ? _elVisible(m.errs, false) : null, c = (t) => v.filter((r) => (r.tier || 'later') === t).length;
   const lg = v ? [[c('now'), 'now'], [c('later'), 'later'], [c('fyi'), 'info']].filter((x) => x[0]).map((x) => x[0] + ' ' + x[1]).join(' · ') || 'Empty' : m.elErr ? "Couldn't load" : '…';
   const more = row('', 'Error log', lg, "_awOpen('log')") + (nc && !nc.todo && nc.none ? row('', 'No consent mark', nc.none + ' no action', "_awOpen('nc')") : '')
-    + (m.link ? row('', 'Elvanto link', 'Matching, activity', "go('link-admin')") : '') + (m.imp ? row('', 'Import a file', '', "switchAdminTab('import')") : '');
+    + (m.imp ? row('', 'Import a file', '', "switchAdminTab('import')") : '') + row('', 'Start of year', '', "switchAdminTab('startyear')");
   return `<div class="aw-hd">${dot(hd[0])}<span>${esc(hd[1])}</span></div>`
     + sec('Needs you', N.length ? N.map((x) => row(...x)).join('') : row('ok', 'Nothing waiting', '', '')) + sec('Health', hs.join('')) + sec('Tonight', T) + sec('More', more);
 }
@@ -14153,7 +14189,7 @@ function _lkRefreshView() {
     const gp = document.getElementById('lk-gpage'), g = gp && _lkGroup();
     if (gp && g) gp.innerHTML = _lkGroupHtml(g);
     const ast = document.getElementById('lk-adm-status');
-    if (ast && S.page === 'link-admin') ast.innerHTML = _lkAdmStatusHtml();
+    if (ast && S.page === 'link-admin') { ast.innerHTML = _lkAdmStatusHtml(); _lkAdmDraw('lk-adm-saves', _lkAdmSavesHtml()); }
     const fl = document.getElementById('lk-flist');
     if (fl && S.page === 'link-flows') fl.innerHTML = _lkFlowsHtml();
     const fr = document.getElementById('lk-fref');
@@ -16283,8 +16319,8 @@ function _lkAdmFresh() {
 function _lkGoMatch(f) {
   if (!LINK.adm) LINK.adm = _lkAdmFresh();
   LINK.adm.mf = f;
+  LINK.adm.toMatch = true; // renderLinkAdmin scrolls there once what sits above it has loaded
   go('link-admin');
-  setTimeout(() => { const el = document.getElementById('lk-adm-match'); if (el) el.scrollIntoView({ block: 'start' }); }, 0);
 }
 // The latest youth night (structure.serviceDayOfWeek; Brisbane Friday) on or before the given day (location date).
 function _lkLastFriday(ymd) {
@@ -16388,20 +16424,28 @@ function _lkAdmStatusHtml(flat) {
   const acts = adm.acts || [];
   const counts = {};
   acts.forEach((a) => { counts[a.status] = (counts[a.status] || 0) + 1; });
-  const unclear = adm.unclear || acts.filter((a) => a.status === 'unclear'); // CY-A1: every unclear row, any date
-  // B17: first-timers still not in Elvanto an hour after the tap (the console gives up at 24 h, X7).
-  const waiting = acts.filter((a) => a.type === 'firstTimerCheckIn' && (a.status === 'pending' || a.status === 'claimed')
-    && Date.now() - Date.parse(a.createdAt) > 36e5);
   const rev = _lkRevLine(st);
   const opens = c && !c.inWindow && st.nextServiceAt ? `<p class="lk-sub">Check-in opens ${esc(_lkDayTime(st.nextServiceAt))}</p>` : '';
   return `${H}${rev ? `<div class="lk-alert warn">${icS('info')}<div>${esc(rev)}</div></div>` : ''}<p>${esc(_lkStatusLine(st, Date.now()))}</p>${opens}
     ${flat ? '' : '<details><summary>Details</summary>'}${kv.map((x) => `<div class="lk-kv"><span>${esc(x[0])}</span><b>${esc(x[1])}</b></div>`).join('')}
     <p class="lk-sub">Each link screen has its own switch in Youth Setup, Modules. To stop all data flow, also Turn off the link on the console.</p>
     <div class="lk-sec">Today</div>${adm.aErr ? `<p class="lk-sub">${esc(adm.aErr)}</p>` : !adm.acts ? progBar('Loading')
-      : Object.keys(counts).length ? Object.keys(counts).map((k) => `<div class="lk-kv"><span>${esc(_lkWord('status', k))}</span><b>${counts[k]}</b></div>`).join('') : '<p class="lk-sub">No actions today.</p>'}${flat ? '' : '</details>'}
-    ${unclear.map((a) => `<div class="lk-alert warn">${icS('info')}<div><b>${esc(_lkVerb(a.type))}</b> · ${esc(a.name || 'Unknown person')} · by ${esc(a.leaderName || a.login || '')} <span class="lk-d">${esc(_lkAge(a.createdAt))}</span><br>${esc(a.detail || 'No detail.')}${_lkUmNote(a.type, caps)}
-      ${_lkRcDone(a.id) ? '' : `<div class="lk-acts lk-mt" id="lk-rcb-${esc(a.id)}"><button type="button" class="btn btn-secondary btn-sm" onclick="_lkAdmUnclearOpen('${esc(a.id)}',true)">It's in Elvanto</button><button type="button" class="btn btn-secondary btn-sm" onclick="_lkAdmUnclearOpen('${esc(a.id)}',false)">Not in Elvanto: send again</button></div>`}${_lkRcHtml(a.id, _lkRcType(a.type) ? caps : null)}</div></div>`).join('')}
-    ${waiting.length ? `<div class="lk-sec">First-timers waiting over 1 hour</div>${waiting.map((a) => `<div class="lk-kv"><span>${esc(a.name || 'Unknown person')} · ${esc(_lkTime(a.createdAt))}</span><b>${esc(_lkStatusText(a))}</b></div>`).join('')}` : ''}`;
+      : Object.keys(counts).length ? Object.keys(counts).map((k) => `<div class="lk-kv"><span>${esc(_lkWord('status', k))}</span><b>${counts[k]}</b></div>`).join('') : '<p class="lk-sub">No actions today.</p>'}${flat ? '' : '</details>'}`;
+}
+// The top of the Elvanto link page: every unclear save (CY-A1: any date), one plain row each, then the first-timers still waiting. '' = nothing to do.
+function _lkAdmSavesHtml() {
+  const adm = LINK.adm || {}, acts = adm.acts || [], caps = ((LINK.status || {}).console || {}).capabilities || {};
+  const unclear = adm.unclear || acts.filter((a) => a.status === 'unclear');
+  // B17: first-timers still not in Elvanto an hour after the tap (the console gives up at 24 h, X7).
+  const waiting = acts.filter((a) => a.type === 'firstTimerCheckIn' && (a.status === 'pending' || a.status === 'claimed')
+    && Date.now() - Date.parse(a.createdAt) > 36e5);
+  // The day it is for (the report's week), so several saves for one group never read the same. The detail only where the console cannot check again.
+  const dated = ['submitReport', 'editReport', 'checkIn', 'checkOut', 'firstTimerCheckIn'];
+  const sec = (t, h) => `<div class="aw-sh">${t}</div><div class="card aw-card">${h}</div>`;
+  return (adm.aErr ? `<div class="card"><p class="lk-sub">${esc(adm.aErr)}</p></div>` : '')
+    + (unclear.length ? sec(`Saves to check (${unclear.length})`, unclear.map((a) => `<div class="lk-log-row"><div class="lk-log-top"><b>${esc(a.name || 'Unknown person')}</b><span class="lk-d lk-age">${esc(_lkAge(a.createdAt))}</span></div>
+      <div class="lk-d">${[_lkVerb(a.type), dated.includes(a.type) && a.serviceDate ? fmtDay(a.serviceDate) : '', a.leaderName || a.login || ''].filter(Boolean).map(esc).join(' · ')}</div>${!_lkRcType(a.type) && a.detail ? `<div class="lk-d">${esc(a.detail)}</div>` : ''}${_lkUmNote(a.type, caps)}${_lkRcHtml(a.id, _lkRcType(a.type) ? caps : null)}</div>`).join('')) : '')
+    + (waiting.length ? sec('First-timers waiting over 1 hour', waiting.map((a) => `<div class="lk-kv"><span>${esc(a.name || 'Unknown person')} · ${esc(_lkTime(a.createdAt))}</span><b>${esc(_lkStatusText(a))}</b></div>`).join('')) : '');
 }
 // Matching, YS students to link (operator 24 Dec 2026): Needs linking students with a free same-name Elvanto person, that person's own name
 // and grade in small grey text under each, so the list can be checked before Link all. The server decides who is listed and `why` one is not ticked.
@@ -16533,7 +16577,7 @@ function _lkAdmMatchHtml() {
   };
   // Round 2026-10-21 (L3): same names pair up by themselves (autoMatch), so say why someone is still listed. YS students
   // come mostly from attendance imports, so a new youth is usually in Elvanto (and in this list) before they are in YS.
-  const why = { none: 'In Elvanto, but not paired with a YS student. If one is in YS under another name, tap Match. Create makes them a YS student, linked to Elvanto. Not in YS hides the row.',
+  const why = { none: 'In Elvanto, but not paired with a YS student. If one is in YS under another name, make the names the same and they pair by themselves. Create makes them a YS student, linked to Elvanto. Not in YS hides the row.',
     ambiguous: 'More than one person has this name. Pick the right one.', manual: 'Pairs you set by hand, and people marked Not in YS.' }[f];
   // L3 r3: Create all = a YS student for each Unmatched row the server marked `create` (nothing to pair with).
   const nNew = f === 'none' && A.roster ? A.roster.filter((r) => r.kind === 'student' && r.match === 'none' && r.create).length : 0;
@@ -16576,7 +16620,7 @@ function _lkAdmLogHtml() {
 }
 function _lkAdminHtml() {
   if (!LINK.adm) LINK.adm = _lkAdmFresh();
-  return `<div class="card" id="lk-adm-status">${_lkAdmStatusHtml()}</div><div class="card" id="lk-adm-match">${_lkAdmMatchHtml()}</div><div id="lk-adm-newp"></div><div id="lk-adm-decl"></div>
+  return `<div id="lk-adm-saves">${_lkAdmSavesHtml()}</div><div class="card" id="lk-adm-match">${_lkAdmMatchHtml()}</div><div id="lk-adm-newp"></div><div id="lk-adm-decl"></div><div class="card" id="lk-adm-status">${_lkAdmStatusHtml()}</div>
     <details class="card lk-mem" id="lk-adm-log" ontoggle="if(this.open&&!LINK.adm.log&&!LINK.adm.lErr)_lkAdmLoadLog()"><summary class="lk-sec">Activity</summary>${_lkAdmLogHtml()}</details>`;
 }
 // L7 (LINK_REV 15): Check again on an unclear save. The console re-runs that save's own check in Elvanto (read only, never a
@@ -16588,11 +16632,9 @@ function _lkRcType(t) {
     'removeGroupMember', 'removeFromFlowStep', 'consentFix', 'reassignStep'].includes(t);
 }
 function _lkRcHtml(id, caps) {
-  const r = _LK_RC[id];
-  if (!r && !(caps && caps.recheck === 'live')) return '';
-  const busy = !!r && r.state === 'checking', again = !r || busy || r.state === 'unclear';
-  return `<div class="lk-mt" id="lk-rc-${esc(id)}">`
-    + (again ? `<button type="button" class="btn btn-secondary btn-sm"${busy ? ' disabled' : ''} onclick="_lkRecheck('${esc(id)}')">${busy ? 'Checking…' : 'Check again'}</button>` : '')
+  const r = _LK_RC[id], busy = !!r && r.state === 'checking', again = (r || (caps && caps.recheck === 'live')) && !_lkRcDone(id), b = 'type="button" class="btn btn-secondary btn-sm"';
+  return `<div id="lk-rc-${esc(id)}">`
+    + (_lkRcDone(id) ? '' : `<div class="lk-acts lk-mt lk-uc">${again ? `<button ${b}${busy ? ' disabled' : ''} onclick="_lkRecheck('${esc(id)}')">${busy ? 'Checking…' : 'Check again'}</button>` : ''}<button ${b} onclick="_lkAdmUnclearOpen('${esc(id)}',true)">It's in Elvanto</button><button ${b} onclick="_lkAdmUnclearOpen('${esc(id)}',false)">Not in Elvanto</button></div>`)
     + (r ? `<div class="lk-st ${r.state === 'saved' ? 'ok' : busy ? 'wait' : 'bad'}" role="status">${esc(r.text)}</div>` : '') + '</div>';
 }
 // Rev 27 (2a): an intake or consent save also lives in the console's own sent-log. Until its claim lists unclearMark, the admin marks it there too.
@@ -16602,10 +16644,12 @@ function _lkUmNote(type, caps) {
 }
 // Saved / Not saved settled the row: Landed / Not landed have nothing left to mark.
 function _lkRcDone(id) { const r = _LK_RC[id]; return !!r && (r.state === 'saved' || r.state === 'not-saved'); }
+// One fewer unclear save: the badges follow at once, with no new read (n = the new count, or -1 = one settled).
+function _lkUcLeft(n) { const a = _attnMine(); if (a) { a.unclear = n < 0 ? Math.max(0, a.unclear - 1) : n; _attnPaint(); } }
 async function _lkRecheck(id) {
   const draw = () => {
     const el = document.getElementById('lk-rc-' + id); if (el) el.outerHTML = _lkRcHtml(id, { recheck: 'live' });
-    const b = _lkRcDone(id) && document.getElementById('lk-rcb-' + id); if (b) b.remove();
+    if (_lkRcDone(id)) _lkUcLeft(-1);
   };
   _LK_RC[id] = { state: 'checking', text: 'Sent to the console.' };
   draw();
@@ -16632,7 +16676,7 @@ function _lkAdmUnclearOpen(id, landed) {
   const what = _lkVerb(a.type) + ' · ' + (a.name || 'Unknown person');
   modal(`<div class="mo-title">Is it in Elvanto?</div><div class="lk-d">${esc(what)}</div>`
     + `<div class="ik-line">${landed ? 'Marks it Saved. Nothing is sent.' : 'Marks it Not in Elvanto. Send it again from the app if it is still needed.'}</div>`
-    + `<div class="lk-acts lk-mt"><button type="button" class="btn btn-secondary" onclick="closeModal()">Cancel</button><button type="button" class="btn btn-primary" onclick="_lkAdmUnclearGo()">${landed ? "It's in Elvanto" : 'Not in Elvanto: send again'}</button></div>`,
+    + `<div class="lk-acts lk-mt"><button type="button" class="btn btn-secondary" onclick="closeModal()">Cancel</button><button type="button" class="btn btn-primary" onclick="_lkAdmUnclearGo()">${landed ? "It's in Elvanto" : 'Not in Elvanto'}</button></div>`,
     () => { LINK.adm.uAsk = null; });
 }
 async function _lkAdmUnclearGo() {
@@ -16640,7 +16684,7 @@ async function _lkAdmUnclearGo() {
   if (!u) return;
   LINK.adm.uAsk = null;
   closeModal();
-  try { await API.post('/link/admin/unclear/' + encodeURIComponent(u.id), { landed: u.landed }); toast(u.landed ? 'Marked: in Elvanto' : 'Marked: send again'); }
+  try { await API.post('/link/admin/unclear/' + encodeURIComponent(u.id), { landed: u.landed }); toast(u.landed ? 'Marked: in Elvanto' : 'Marked: not in Elvanto'); }
   catch (e) { toastErr(e.message || 'Could not save.'); }
   await _lkAdmLoadActs();
 }
@@ -16654,6 +16698,8 @@ async function _lkAdmLoadActs() {
     LINK.adm.unclear = Array.isArray(u) ? u : null;
     LINK.adm.aErr = null;
   } catch (e) { LINK.adm.aErr = e.message || 'Could not load the actions.'; }
+  if (LINK.adm.unclear) _lkUcLeft(LINK.adm.unclear.length);
+  _lkAdmDraw('lk-adm-saves', _lkAdmSavesHtml());
   _lkAdmDraw('lk-adm-status', _lkAdmStatusHtml());
   _lkAdmDraw('lk-status', _lkAdmStatusHtml(true)); // the Church PC sheet
   _awPaint(); // Is it working? rows
@@ -16727,9 +16773,14 @@ async function _lkAdmLoadLog() {
 async function renderLinkAdmin() {
   if (!LINK.adm) LINK.adm = _lkAdmFresh();
   LINK.adm.lErr = null; // Y1: LINK.adm survives navigation; Activity opens collapsed, and a failed load is retried on the next open
-  setApp(shell(`<div class="ph"><div class="ph-title" style="display:flex;align-items:center;gap:7px">${icN('settings')} Admin</div></div>${_adminTabsHtml('working')}<div id="lk-top">${_lkPill()}${_lkTop([])}</div>${_lkAdminHtml()}`));
-  _lkAdmLoadActs(); _lkAdmLoadRoster(); _lkAdmLoadDecl();
+  setApp(shell(`<div class="ph"><div class="ph-title" style="display:flex;align-items:center;gap:7px">${icN('settings')} Admin</div></div>${_adminTabsHtml('link')}<div id="lk-top">${_lkPill()}${_lkTop([])}</div>${_lkAdminHtml()}`));
+  const loads = [_lkAdmLoadActs(), _lkAdmLoadRoster()]; _lkAdmLoadDecl();
   _attnLoad();
+  if (!LINK.adm.toMatch) return;
+  LINK.adm.toMatch = false;
+  await Promise.all(loads);
+  const el = S.page === 'link-admin' && _lkAdmSavesHtml() && document.getElementById('lk-adm-match');
+  if (el) el.scrollIntoView({ block: 'start' });
 }
 // ── T4 Intake (spec 2026-10-13-intake-consent-app-spec.md §7, §9, §10, §11): youth intakes + parent consents, the
 // admin login only, module intakeAdmin (a plain Off / On switch, R3). The console plans and writes Elvanto; this page

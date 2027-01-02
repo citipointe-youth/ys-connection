@@ -8,7 +8,8 @@ const ROW = { id: 'a1', type: 'checkIn', status: 'unclear', name: 'Amy Adams', l
 
 function env(answers: unknown[], post: (p: string) => unknown = () => ({ id: 'r1' })) {
   return loadFns(['_lkRecheck'], `
-    const out = { posts: [], gets: [], els: {} };
+    const out = { posts: [], gets: [], els: {}, left: [] };
+    function _lkUcLeft(n) { out.left.push(n); }
     const _LK_RC = {};
     function esc(s) { return String(s); }
     const document = { getElementById: (id) => (out.els[id] = out.els[id] || { outerHTML: '', remove() { this.removed = true; } }) };
@@ -16,14 +17,19 @@ function env(answers: unknown[], post: (p: string) => unknown = () => ({ id: 'r1
       fresh: async (p) => { out.gets.push(p); const a = __answers.shift(); if (a instanceof Error) throw a; return a; } };
     const __answers = ${JSON.stringify(answers)};
     function setTimeout(fn) { fn(); }
-    function __o() { return { out, rc: _LK_RC }; }`, ['_lkRecheck', '_lkRcHtml', '__o']);
+    function __o() { return { out, rc: _LK_RC }; }`, ['_lkRecheck', '_lkRcHtml', '_lkRcDone', '__o']);
 }
+
+const SAVES = ['_lkAdmSavesHtml', '_lkUmNote', '_lkRcHtml', '_lkRcDone', '_lkRcType'];
+const SAVES_PRE = "const _LK_RC = {}; function _lkAge() { return ''; } function fmtDay(d) { return d; }";
 
 describe('L7 SPA: Check again', () => {
   it('the button shows only when the console takes recheck; a result shows its words, and Check again stays while still unclear', () => {
-    const { _lkRcHtml } = loadFns(['_lkRcHtml'], 'const _LK_RC = { b2: { state: "saved", text: "Saved in Elvanto." }, c3: { state: "unclear", text: "Still unclear: x" } }; function esc(s) { return String(s); }');
-    expect(_lkRcHtml('a1', {})).toBe('');
-    expect(_lkRcHtml('a1', { recheck: 'off' })).toBe('');
+    const { _lkRcHtml } = loadFns(['_lkRcHtml', '_lkRcDone'], 'const _LK_RC = { b2: { state: "saved", text: "Saved in Elvanto." }, c3: { state: "unclear", text: "Still unclear: x" } }; function esc(s) { return String(s); }');
+    for (const caps of [{}, { recheck: 'off' }]) { // no Check again, but the admin can still settle it by hand
+      expect(_lkRcHtml('a1', caps)).not.toContain('_lkRecheck(');
+      expect(_lkRcHtml('a1', caps)).toContain("_lkAdmUnclearOpen('a1',true)");
+    }
     const h = _lkRcHtml('a1', { recheck: 'live' });
     expect(h).toContain(`onclick="_lkRecheck('a1')"`);
     expect(h).toContain('>Check again<');
@@ -41,7 +47,8 @@ describe('L7 SPA: Check again', () => {
     expect(out.gets).toEqual(['/link/admin/recheck/r1', '/link/admin/recheck/r1']);
     expect(rc.a1).toEqual({ state: 'not-saved', text: 'Not saved in Elvanto. Send it again from the app if it is still needed.' });
     expect(out.els['lk-rc-a1'].outerHTML).toContain('Not saved in Elvanto.');
-    expect(out.els['lk-rcb-a1'].removed).toBe(true); // fix 8: Landed / Not landed go at once
+    expect(out.els['lk-rc-a1'].outerHTML).not.toContain('_lkAdmUnclearOpen('); // fix 8: Landed / Not landed go at once
+    expect(out.left).toEqual([-1]); // and the badge drops by one
   });
   it('a refused ask (an older console) shows the server words', async () => {
     const f = env([], () => { throw new Error('Do this in Elvanto for now.'); });
@@ -54,21 +61,21 @@ describe('L7 SPA: Check again', () => {
     expect(f.__o().rc.a1.state).toBe('unclear');
     expect(f.__o().rc.a1.text).toMatch(/not answered yet/);
   });
-  it('the admin Status card puts Check again on each unclear row; the Consents fix line too', () => {
-    const { _lkAdmStatusHtml } = loadFns(['_lkAdmStatusHtml', '_lkUmNote'], `
+  it('Saves to check puts Check again on each unclear row; the Consents fix line too', () => {
+    const { _lkAdmSavesHtml } = loadFns(SAVES, `${SAVES_PRE}
       const LINK = { status: { console: { lastSeenAt: null, capabilities: { recheck: 'live' } }, mirrors: {} }, adm: { acts: [${JSON.stringify(ROW)}], aErr: null } };
       function esc(s) { return String(s); } function icS() { return ''; } function _lkEvents() { return {}; } function _lkWord(a, b) { return b; }
       function _lkRevLine() { return ''; } function _lkVerb(t) { return t; } function progBar() { return ''; } function _lkAt() { return ''; }`);
-    const h = _lkAdmStatusHtml();
+    const h = _lkAdmSavesHtml();
     expect(h).toContain(`_lkRecheck('a1')`);
     expect(h).toContain(`_lkAdmUnclearOpen('a1',true)`); // the manual way stays
   });
   it('fix 8: a row a re-check settled has no Landed / Not landed (still unclear keeps them)', () => {
-    const mk = (st: string) => loadFns(['_lkAdmStatusHtml', '_lkUmNote'], `
-      const _LK_RC = { a1: { state: '${st}', text: 'x' } };
+    const mk = (st: string) => loadFns(SAVES, `${SAVES_PRE}
+      _LK_RC.a1 = { state: '${st}', text: 'x' };
       const LINK = { status: { console: { lastSeenAt: null, capabilities: { recheck: 'live' } }, mirrors: {} }, adm: { acts: [${JSON.stringify(ROW)}], aErr: null } };
       function esc(s) { return String(s); } function icS() { return ''; } function _lkEvents() { return {}; } function _lkWord(a, b) { return b; }
-      function _lkRevLine() { return ''; } function _lkVerb(t) { return t; } function progBar() { return ''; } function _lkAt() { return ''; }`)._lkAdmStatusHtml();
+      function _lkRevLine() { return ''; } function _lkVerb(t) { return t; } function progBar() { return ''; } function _lkAt() { return ''; }`)._lkAdmSavesHtml();
     expect(mk('saved')).not.toContain('_lkAdmUnclearOpen(');
     expect(mk('not-saved')).not.toContain('_lkAdmUnclearOpen(');
     expect(mk('unclear')).toContain('_lkAdmUnclearOpen(');
@@ -81,11 +88,11 @@ describe('L7 SPA: Check again', () => {
     expect(o[0]).toBe('2 unclear saves. See Admin > Elvanto link.');
   });
   it('YSREL2 fix: no Check again button on an unclear row the console cannot re-check', () => {
-    const { _lkAdmStatusHtml } = loadFns(['_lkAdmStatusHtml', '_lkUmNote'], `
+    const { _lkAdmSavesHtml } = loadFns(SAVES, `${SAVES_PRE}
       const LINK = { status: { console: { lastSeenAt: null, capabilities: { recheck: 'live' } }, mirrors: {} }, adm: { acts: [${JSON.stringify({ ...ROW, type: 'intakeSave' })}], aErr: null } };
       function esc(s) { return String(s); } function icS() { return ''; } function _lkEvents() { return {}; } function _lkWord(a, b) { return b; }
       function _lkRevLine() { return ''; } function _lkVerb(t) { return t; } function progBar() { return ''; } function _lkAt() { return ''; }`);
-    const h = _lkAdmStatusHtml();
+    const h = _lkAdmSavesHtml();
     expect(h).not.toContain('_lkRecheck(');
     expect(h).toContain(`_lkAdmUnclearOpen('a1',true)`);
   });

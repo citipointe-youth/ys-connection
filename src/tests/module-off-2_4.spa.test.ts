@@ -92,7 +92,7 @@ describe('OFF-nav: Live Elvanto link off subtracts exactly the link ids (its sub
     });
   }
   it('bus-only (HUB1) leaves the four Admin tabs in place (L6 AD-X6)', () => {
-    expect(navWithModules('admin', BUS_ONLY).adminTabs).toEqual(['working', 'accounts', 'youthsetup', 'startyear']);
+    expect(navWithModules('admin', BUS_ONLY).adminTabs).toEqual(['working', 'link', 'accounts', 'youthsetup']);
   });
 });
 

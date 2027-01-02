@@ -18,7 +18,7 @@ const FNS = ['esc', 'progBar', '_nyModeOf', '_nyMode', '_nyOn', '_linkModeOf', '
   '_lkWho', '_lkCatStep', '_lkCatHtml', '_lkNotInElv', '_lkNotInElvHtml', '_lkAdmins', '_lkTapToast', '_lkToastExpire', '_lkToastDraw', '_lkToastUndo', '_lkSvcDay', '_lkNotToday', '_lkDayCheck', '_lkNoTonight', '_lkTakeServices', '_lkLoadPeople', '_lkPickService', '_lkPickHtml', '_lkPickFoot',   '_lkToday', '_lkFlowRow', '_lkFlowAct', '_lkFlowGroups', '_lkFirstName', '_lkSmsHref', '_lkTextHref', '_smsGreeting', '_lkMyFlowRows', '_lkFlowDue', '_lkFlowRowHtml', '_lkFlowDrop', '_lkFlowsHtml', '_lkHomeFlowsHtml', '_lkCanComplete', '_lkHubOwned', '_lkReassign', '_lkFits', '_lkPickList', '_lkAdmins', '_lkReassignElv', '_lkPicked', '_lkOffers', '_lkAssignSave', '_lkRevLine', '_busGradeChip', 'fmtPhone', '_drop', 'helpTip', '_lkStepHtml', '_lkOpenStep', '_lkStepDraw', '_lkStepNote', '_lkComplete', '_lkStepSend',
   '_lkStepUndo', '_lkStepCancel', '_lkPaintFlows', '_lkStepActions', 'lgDisplayName', '_lkWord',
   'renderLink', '_lkTickStart', '_lkStatusLoad', '_lkLoadGroups', '_lkHomeFlows', '_lkHomeDraw', '_lkHomeLgHtml', '_lkHomeLgLoad', '_lkMeetsMin', '_lkLoadFlows', '_lkAdmFresh', '_lkLastFriday', '_lkAt', '_lkLogWho', '_lkLogRowHtml', '_lkLogFile', '_lkLogAoa',
-  '_lkLogExport', '_lkEvents', '_lkVerb', '_lkUmNote', '_lkRcHtml', '_lkRcDone', '_lkRcType', '_lkAdmStatusHtml', '_lkStatusLine', '_lkDayTime', '_lkAge', '_lkAdmMatchHtml', '_lkLinkSel', '_lkLinkBoxHtml', '_lkAdmCreate', '_lkSkipText', '_lkAdmLoadRoster', '_lkAdmDraw', '_lkAdmLogListHtml', '_lkAdmLogHtml', '_lkAdminHtml', 'renderLinkAdmin', '_lkAdmLoadLog', '_lkAdmLoadActs',
+  '_lkLogExport', '_lkEvents', '_lkVerb', '_lkUmNote', '_lkRcHtml', '_lkRcDone', '_lkRcType', '_lkAdmStatusHtml', '_lkAdmSavesHtml', '_lkUcLeft', '_lkStatusLine', '_lkDayTime', '_lkAge', '_lkAdmMatchHtml', '_lkLinkSel', '_lkLinkBoxHtml', '_lkAdmCreate', '_lkSkipText', '_lkAdmLoadRoster', '_lkAdmDraw', '_lkAdmLogListHtml', '_lkAdmLogHtml', '_lkAdminHtml', 'renderLinkAdmin', '_lkAdmLoadLog', '_lkAdmLoadActs',
   '_lkMemberRows', '_lkMemOff', '_lkMembersLoad', '_lkYpDraw', '_genderHidden', '_genderPolicy', '_lkYpAdd', '_lkMemQueue', '_lkMemRemove', '_lkMemKeep',
   // run 2026-10-15 lane B: DNC, flow filters, bulk Complete, Remove from step, console offline
   '_lkBoss', '_lkOfflineSince', '_lkOfflineHtml', '_lkFlowTypes', '_lkStepBlock', '_lkPeopleFlowFound', '_lkConsentWait', '_lkNotReceived', '_lkNotReceivedText', '_lkFlowFree', '_lkCanRemove', '_lkFlowVisible', '_lkFlowKind', '_lkFirstStep', '_lkFfGet',
@@ -85,7 +85,7 @@ function makeEnv(e: Partial<Env> = {}) {
   const post = env.post ?? (() => Promise.resolve({ results: [] }));
   const answers: any[] = [];
   const fns = new Function('__ls', '__post', '__calls', '__answers',
-    `function _npTonightHtml() { return ""; } function _npNightDraw() {} function _npOdReplaces() { return false; } function _npUnmatchedLoad() {} var _aw = { ngE: {} }; function _lkAdmLoadDecl() {} function _ahStatusHtml() { return ""; } function _awPaint() {} function _attnMine() { return {}; } /* rev 32: the Is it working? panel is tested in admin-status.spa.test.ts */ /* step-6: the L5 guards are gone */ ${prelude}\n${BODY}\nreturn { ${[...FNS, '__get'].join(', ')} };`,
+    `function _npTonightHtml() { return ""; } function _npNightDraw() {} function _npOdReplaces() { return false; } function _npUnmatchedLoad() {} var _aw = { ngE: {} }; function _lkAdmLoadDecl() {} function _ahStatusHtml() { return ""; } function _awPaint() {} function _attnMine() { return {}; } function _attnPaint() {} /* rev 32: the Is it working? panel is tested in admin-status.spa.test.ts */ /* step-6: the L5 guards are gone */ ${prelude}\n${BODY}\nreturn { ${[...FNS, '__get'].join(', ')} };`,
   )(ls, (p: string, b: any, ms?: number) => { calls.posts.push({ p, b, ms }); return post(p, b, ms); }, calls, answers);
   return { fns, calls, env, answers, get: () => fns.__get() as { S: any; LINK: any } };
 }
@@ -2210,7 +2210,7 @@ describe('B17 / T-2 first-timer status on the admin page', () => {
       { id: P(1), type: 'firstTimerCheckIn', status: 'pending', reason: 'awaiting-approval', createdAt: '2026-10-16T09:00:00.000Z', name: 'Old <i>One</i>', leaderName: 'Dana' },
       { id: P(2), type: 'firstTimerCheckIn', status: 'pending', reason: null, createdAt: '2026-10-16T10:00:00.000Z', name: 'New One', leaderName: 'Dana' },
       { id: P(3), type: 'firstTimerCheckIn', status: 'sent', reason: null, createdAt: '2026-10-16T08:00:00.000Z', name: 'Done One', leaderName: 'Dana' }];
-    const out = strip(h.fns._lkAdmStatusHtml());
+    const out = strip(h.fns._lkAdmSavesHtml());
     expect(out).toContain('First-timers waiting over 1 hour');
     expect(out).toContain('Old &lt;i&gt;One&lt;/i&gt;');
     expect(out).not.toContain('New One');
@@ -2295,15 +2295,15 @@ describe('F4.2 admin page', () => {
     h.get().LINK.adm = h.fns._lkAdmFresh ? h.fns._lkAdmFresh() : { acts: [] };
     expect(strip(h.fns._lkAdmStatusHtml())).toContain('Each link screen has its own switch in Youth Setup, Modules. To stop all data flow, also Turn off the link on the console.');
   });
-  it('B3 / T-7: an unclear check-in shows the name and "Check in" in the Today card, escaped', () => {
+  it('B3 / T-7: an unclear check-in shows the name and "Check in" in Saves to check, escaped', () => {
     const h = makeEnv({ role: 'admin' });
     h.get().LINK.status = { console: { lastSeenAt: null, online: false, inWindow: false, pollSeconds: null, capabilities: null, consoles: 0 }, mirrors: {} };
     h.get().LINK.adm = h.fns._lkAdmFresh();
     h.get().LINK.adm.acts = [{ id: P(1), type: 'checkIn', status: 'unclear', reason: 'lease-lost', detail: null, name: 'Amy <b>A</b>',
       leaderName: 'Dana Day', login: 'grade9g' }, { id: P(2), type: 'checkIn', status: 'sent', reason: null }];
-    const out = h.fns._lkAdmStatusHtml();
-    expect(out).toContain('Amy &lt;b&gt;A&lt;/b&gt;');
-    expect(strip(out)).toContain('Check in · Amy &lt;b&gt;A&lt;/b&gt; · by Dana Day');
+    const out = h.fns._lkAdmSavesHtml();
+    expect(out).toContain('<b>Amy &lt;b&gt;A&lt;/b&gt;</b>');
+    expect(strip(out)).toContain('Check in · Dana Day');
   });
   it('an identity row reads "Cody -> Sam (iPhone · Safari)" with an SVG arrow and all three values escaped', () => {
     const h = makeEnv({ role: 'admin' });

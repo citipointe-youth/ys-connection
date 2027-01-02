@@ -44,13 +44,14 @@ describe('B2: the Data tab body is gone; the wizard keeps its import/export help
 describe('B1: 6 Admin tabs, pills on every width, old ids as aliases', () => {
   const TABS = HTML.match(/^const ADMIN_TABS = .*$/m)![0];
   const HOME = HTML.match(/^const ADMIN_TAB_HOME = .*$/m)![0];
+  const SUBS = HTML.match(/^const ADMIN_SUBS = .*$/m)![0];
   const esc = 'function esc(s) { return String(s); }';
   it('the tab list is the operator ruling, in this order', () => { // L6 AD-X6
-    expect(TABS).toBe("const ADMIN_TABS = [['working','Is it working?'],['accounts','Accounts'],['youthsetup','Youth Setup'],['startyear','Start of year']];");
+    expect(TABS).toBe("const ADMIN_TABS = [['working','Is it working?'],['link','Elvanto link'],['accounts','Accounts'],['youthsetup','Youth Setup']];");
   });
   it('an old id lights the pill of the tab that holds it; no <select>', () => {
-    const f = loadFns(['_adminTabsHtml', '_modOn'], `var S = {};\n${TABS}\n${HOME}\n${esc}`);
-    for (const [old, home] of [['errors', 'working'], ['unsent', 'working'], ['system', 'working'], ['loginActivity', 'accounts'], ['data', 'startyear']]) { // L6 AD-X6
+    const f = loadFns(['_adminTabsHtml', '_modOn'], `var S = { settings: {} };\n${TABS}\n${HOME}\n${esc}`);
+    for (const [old, home] of [['errors', 'working'], ['unsent', 'working'], ['system', 'working'], ['loginActivity', 'accounts'], ['startyear', 'working'], ['import', 'working']]) { // L6 AD-X6
       const h = f._adminTabsHtml(old);
       expect(h, old).toContain(`tbbtn on" onclick="switchAdminTab('${home}')"`);
       expect(h.match(/tbbtn on/g), old).toHaveLength(1);
@@ -61,7 +62,7 @@ describe('B1: 6 Admin tabs, pills on every width, old ids as aliases', () => {
   });
   function sw(page = 'admin') {
     const log: string[] = [];
-    const t = new Function('log', `${TABS}\n${HOME}\nconst S = { page: '${page}' }; let _adminTab = 'working', _adminScroll = null, _adminData = null;
+    const t = new Function('log', `${TABS}\n${HOME}\n${SUBS}\nlet _setupQ; const navPush = () => {}; const S = { page: '${page}' }; let _adminTab = 'working', _adminScroll = null, _adminData = null;
       let _setupFlowSteps, _setupDraft, _setupServiceMinAttendance, _setupTermGapDays, _setupOpen;
       const go = (p) => log.push('go:' + p); const API = { get: async (p) => (p === '/accounts/users' ? [] : {}) };
       async function renderAdminView() { log.push('render:' + _adminTab + ':' + _adminScroll); }
