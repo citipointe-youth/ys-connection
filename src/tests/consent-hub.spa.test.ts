@@ -90,7 +90,7 @@ describe('next step', () => {
     expect(F._hubNext({ ...kid({ intake: { date: 'd', row: irow({ status: 'ready' }) } }), stage: 'elvanto' })).toEqual(['save', 'Save to Elvanto']);
     expect(F._hubNext({ ...kid({ intake: { date: 'd', row: irow({ hasText: true }) } }), stage: 'elvanto' })).toEqual(['text', 'Text parent']);
     expect(F._hubNext({ ...kid({ consent: { date: 'd', row: crow({ outcome: 'Contact allowed' }) } }), stage: 'decided' })).toEqual(['consent', 'Mark consent']);
-    expect(F._hubNext({ ...kid({ flow: flow({ notReceivedOk: true }) }), stage: 'decided' })).toEqual(['mark', 'Mark consent']);
+    expect(F._hubNext({ ...kid({ flow: flow({ notReceivedOk: true }) }), stage: 'decided' })).toEqual(['mark', 'Mark not received']);
     expect(F._hubNext({ ...kid({ mis: { row: {}, i: 0 } }), stage: 'done' })).toEqual(['fix', 'Make profile match']);
     expect(F._hubNext({ ...kid(), stage: 'consent' })).toBeNull();
   });
@@ -110,7 +110,7 @@ describe('search per child', () => {
 // Task 10 adds its bulk helpers to LANDING_NAMES (ruling R5).
 const LANDING_NAMES = ['_hubSendHtml', 'esc', '_hubFold', '_hubAddDays', '_hubFriday', '_hubStage', '_hubStray', '_hubTexted', '_hubTextNext', '_hubReasons', '_hubNext', '_hubFamilies', '_hubModel', '_hubSearch',
   '_ikAct', '_ikOpenAct', '_ikChip', '_ikReasons', '_ikAnd', '_ikFormName', 'tidyName', '_ikClSplit', '_ikFixText',
-  '_hubRows', '_hubM', '_hubNrBtn', '_hubNrRows', '_hubSnapApply', '_hubChip', '_hubFamRow', '_hubWhy', '_hubSvcLine', '_hubChoiceBtns', '_hubChoicePending', '_hubChoicesFor', '_hubChoiceOn', '_icJs', '_ikClNeeds', '_ikBlkNow', '_ikBlkPid', '_ikClBlocksHtml', '_ikClAllLinked', '_hubDeclBtn', '_hubDeclHtml', '_hubSaveTag', '_hubBodyHtml', '_hubLoneParents', '_hubBulkAt', '_hubBulkN', '_hubBulkHtml', '_hubBulkBtn', '_hubTextAll', '_hubWk', '_hubInWeek', '_lkWeekStart', '_lkAddDays', '_ikClDecl'];
+  '_hubRows', '_hubM', '_hubNrBtn', '_hubNrRows', '_hubNrWeek', '_hubSnapApply', '_hubChip', '_hubFamRow', '_hubWhy', '_hubSvcLine', '_hubChoiceBtns', '_hubChoicePending', '_hubChoicesFor', '_hubChoiceOn', '_icJs', '_ikClNeeds', '_ikBlkNow', '_ikBlkPid', '_ikClBlocksHtml', '_ikClAllLinked', '_hubDeclBtn', '_hubDeclHtml', '_hubSaveTag', '_hubBodyHtml', '_hubLoneParents', '_hubBulkAt', '_hubBulkN', '_hubBulkHtml', '_hubBulkBtn', '_hubTextAll', '_hubWk', '_hubInWeek', '_lkWeekStart', '_lkAddDays', '_ikClDecl'];
 describe('landing', () => {
   const env = (I: any) => loadFns(LANDING_NAMES,
     `${STAGES}\nconst IK_FIX_REASON = {}; const _ikSeenLine = () => ''; const __I = ${JSON.stringify(I)}; const _ik = () => __I; const _ikSt = () => ({});
@@ -125,7 +125,8 @@ describe('landing', () => {
     F2._hubSnapApply({ live: true, kinds: { unlinked: { rows: [{ subId: P(5) }], total: 1, takenAt: 't' }, mismatches: { rows: [{ personId: P(77) }], total: 1, takenAt: 't' }, forms: null } });
     const h = F2._hubBodyHtml().replace(/<[^>]*>/g, '');
     expect(h).toContain('Needs action (4)');
-    expect(h).toContain('Form in (1)');
+    expect(h).toContain('Form in (0)'); // 2 Jan 2027: a family in Needs action is listed once, there
+    expect(h.split('Ava Sample')).toHaveLength(2);
     expect(h).toContain('Done (0)');
   });
   it('rev 37: a clash has no week of its own, so it shows in every week view; an ordinary old mismatch does not', () => {
@@ -270,7 +271,7 @@ describe('family page', () => {
 describe('bulk buttons', () => {
   // task 8: the counts come from the server picker (hub.bulk); the SPA only sums the dates in M.
   const bulk = { save: { d: { n: 1, assume: 0 } }, text: { d: { n: 2, assume: 0 } }, consent: { e: { n: 1, assume: 0 } }, approve: { e: { n: 1, assume: 0 } } };
-  const B = loadFns(['esc', '_hubBulkAt', '_hubBulkN', '_hubBulkBtn', '_hubTextAll', '_hubBulkHtml'], `const _hubNrBtn = () => '', _ik = () => ({ saBusy: false, hub: { bulk: ${JSON.stringify(bulk)} } });`, ['_hubBulkN', '_hubBulkHtml']);
+  const B = loadFns(['esc', '_hubBulkAt', '_hubBulkN', '_hubBulkBtn', '_hubTextAll', '_hubBulkHtml', '_hubInWeek', '_lkWeekStart', '_lkAddDays'], `const _hubNrBtn = () => '', _hubWk = () => 'all', _ik = () => ({ saBusy: false, hub: { bulk: ${JSON.stringify(bulk)} } });`, ['_hubBulkN', '_hubBulkHtml']);
   const M = { fams: [{ kids: [{ intake: { date: 'd', row: {} } }] }, { kids: [{ consent: { date: 'e', row: {} } }] }] };
   it('the counts sum hub.bulk over the dates in M', () => {
     expect(['save', 'text', 'consent', 'approve'].map((k) => B._hubBulkN(M, k))).toEqual([1, 2, 1, 1]);
@@ -279,9 +280,9 @@ describe('bulk buttons', () => {
   it('22 Nov: Record consent shows Approve all beside Save all', () => {
     expect(B._hubBulkHtml('decided', M)).toContain('Approve all 1');
   });
-  it('the Add to Elvanto group shows both buttons; Record consent shows Save all; the others none', () => {
+  it('the Add to Elvanto group shows Save all (Text all is the strip above, once); Record consent shows Save all; the others none', () => {
     const h = B._hubBulkHtml('elvanto', M).replace(/<[^>]*>/g, '|');
-    expect(h).toContain('Save all 1'); expect(h).toContain('Text all 2 parents');
+    expect(h).toContain('Save all 1'); expect(h).not.toContain('Text all');
     expect(B._hubBulkHtml('decided', M)).toContain('Save all 1');
     expect(B._hubBulkHtml('consent', M)).toBe('');
   });
@@ -590,7 +591,7 @@ describe('every card shows an action or a reason (25 Dec 2026)', () => {
     const S = { page: 'link-intake', user: { role: 'admin' }, settings: { ministryConfig: { structure: { serviceDayOfWeek: 5, consentCutoff: '09:00' } } } };
     const LK_FLOW_TYPES = ['completeStep', 'removeFromFlowStep'], IK_FIX_REASON = {}, IK_HOLD = {}, LINK = { fres: {} }, __q = [], __modals = [];
     const __I = Object.assign({ head: { consoleLinkRev: 36 }, hub: { flows: [], lists: {} } }, ${JSON.stringify(I)}), _ik = () => __I, _ikSt = () => ({});
-    const _lkSeen = (x) => x, _lkDay = (x) => x, icS = () => '', _ikSeenLine = () => '', _hubChoicePending = () => false, _hubSvcLine = () => '', _hubDeclBtn = () => '', _hubRows = () => [];
+    const _lkSeen = (x) => x, _lkDay = (x) => x, icS = () => '', _ikSeenLine = () => '', _hubChoicePending = () => false, _hubSvcLine = () => '', _hubDeclBtn = () => '', _hubChoiceBtns = () => '', _hubRows = () => [];
     const _lkQGet = () => __q, _lkHubOwned = () => false, _lkMemOff = () => false, _lkCapOff = () => false, _lkPeopleFlowFound = () => true, _lkUuid = () => 'new-id';
     const _lkPush = (it) => { __q.push(it); }, closeModal = () => {}, modal = (h) => { __modals.push(h); }, _ikDraw = () => {};
     const _hubStripHtml = () => '', _ikBanner = () => '', _ikAns = () => ({}), _ikFamilyHtml = () => 'FAMILY', _ikConsentHtml = () => 'CONSENT', _ikResultHtml = () => '', progBar = () => '';`,
@@ -685,7 +686,7 @@ describe('every card shows an action or a reason (25 Dec 2026)', () => {
       expect(X._hubNext(c)).toBeNull();
       expect(text(X._hubFlowCard())).toContain('Not in the consent list for 2026-10-23. Tap Refresh.');
       c.flow.notReceivedOk = true;
-      expect(X._hubNext(c)).toEqual(['mark', 'Mark consent']);
+      expect(X._hubNext(c)).toEqual(['mark', 'Mark not received']);
       expect(text(X._hubFlowCard())).toContain('No consent reply by 2026-10-23.');
     } finally { vi.useRealTimers(); }
   });

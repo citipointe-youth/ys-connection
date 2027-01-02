@@ -25,7 +25,7 @@ function hub(lists: any, o: any = {}) {
         return Promise.resolve({ head: {}, intake: { dates: dates('intake') }, consent: { dates: dates('consent') }, flows: null, ...__h.view }); } };
     const toast = (m) => __h.toasts.push(m); const _ikModuleOn = () => false; const _ikConsentHelp = () => ''; const _intakeOn = () => true; const _hubSnapApply = () => true; const _ikLkWarm = () => []; const _hubRows = () => null;
     const _ikQFind = () => null; const _usLoad = () => Promise.resolve(); const _ikDraw = () => {}; const _ikSchedule = () => {}; const _ikFixRestore = () => {}; const _ikLkGo = () => {};
-    const _lkSeen = (x) => x; const icS = () => ''; const progBar = () => ''; const _icJs = (x) => x; const _hubBodyHtml = () => ''; const _hubTitle = () => 'Consents';`,
+    const _lkSeen = (x) => x; const _lkDay = (x) => x; const icS = () => ''; const progBar = () => ''; const _icJs = (x) => x; const _hubBodyHtml = () => ''; const _hubTitle = () => 'Consents';`,
     ['_hubLoad', '_hubRefresh', '_hubPage', '_hubSetWk', '_ik']);
   const poll = async (sec: number, v: any) => { Object.assign(g.view, v); vi.setSystemTime(T0 + sec * 1000); await F._hubLoad(true); };
   return { F, I: F._ik(), srv: g, posts: g.posts as string[], toasts: g.toasts as string[], poll, text: () => F._hubPage().replace(/<[^>]*>/g, ' ').replace(/&#39;/g, "'").replace(/\s+/g, ' ') };

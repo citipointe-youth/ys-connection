@@ -91,7 +91,7 @@ describe('hub-pick spa: button counts read hub.bulk', () => {
     vi.useFakeTimers(); vi.setSystemTime(new Date('2026-12-09T02:00:00Z')); // a Wednesday, site time
     (globalThis as any).__b = { hub: { bulk: { save: { '2026-12-11': { n: 2, assume: 0 }, '2026-11-20': { n: 3, assume: 0 } }, text: { '2026-12-11': { n: 1, assume: 0 } } } }, saBusy: false };
     const B = loadFns(['esc', '_hubBulkAt', '_hubBulkN', '_hubBulkBtn', '_hubTextAll', '_hubBulkHtml', '_hubInWeek', '_lkWeekStart', '_lkAddDays'],
-      `const I = globalThis.__b, _ik = () => I, _hubNrBtn = () => '';`, ['_hubBulkBtn', '_hubBulkHtml', '_hubBulkN']);
+      `const I = globalThis.__b, _ik = () => I, _hubNrBtn = () => '', _hubWk = () => 'all';`, ['_hubBulkBtn', '_hubBulkHtml', '_hubBulkN']);
     const M = { fams: [{ kids: [kid('2026-12-11'), kid('2026-11-20')] }] };
     expect(B._hubBulkN(M, 'save')).toBe(5);
     expect(B._hubBulkN(M, 'save', 'cur')).toBe(2);
@@ -100,7 +100,7 @@ describe('hub-pick spa: button counts read hub.bulk', () => {
     expect(B._hubBulkBtn(M, 'save', (n: number) => 'Save all ' + n, 'cur')).toContain("_hubBulkOpen('save', 'cur')");
     expect(B._hubBulkBtn(M, 'save', (n: number) => 'Save all ' + n, 'last')).toBe('');
     const h = B._hubBulkHtml('elvanto', M).replace(/<[^>]*>/g, '|');
-    expect(h).toContain('Save all 5'); expect(h).toContain('Text all 1 parent');
+    expect(h).toContain('Save all 5'); expect(h).not.toContain('Text all'); // the strip above the lists has it
     expect(B._hubBulkHtml('decided', M)).toBe('');
   });
 });

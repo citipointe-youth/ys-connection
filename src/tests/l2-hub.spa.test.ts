@@ -190,24 +190,24 @@ describe('L2-SPA T8 Decline can leave step 0', () => {
 describe('L2-SPA T9 card date and This week', () => {
   it('card line 1 carries the family date', () => {
     const f = loadFns(['esc', 'fmtDay', '_lkDay', '_hubFamRow'], `const icS = () => ''; const _hubChip = () => ''; const _hubSaveTag = () => ''; const _hubChoicePending = () => false;
-      const _hubSvcLine = () => ''; const _hubDeclBtn = () => ''; const _hubWhy = () => ''; const IK_HOLD = {};`, ['_hubFamRow']);
+      const _hubSvcLine = () => ''; const _hubChoiceBtns = () => ''; const _hubWhy = () => ''; const IK_HOLD = {};`, ['_hubFamRow']);
     const h = f._hubFamRow({ title: 'Sample Dummyton', date: '2026-11-21', kids: [{ name: 'Sample Dummyton', reasons: [] }] }, 0);
     expect(h).toContain('<span class="lk-d">Sat 21 Nov</span>');
     expect(f._hubFamRow({ title: 'Sample Dummyton', date: '', kids: [{ name: 'Sample Dummyton', reasons: [] }] }, 0)).not.toContain('<span class="lk-d">');
   });
   const page = (lists: any) => loadFns(['esc', '_icJs', '_hubNewest', '_hubPage', '_hubTopHtml'], `const __I = { hub: { lists: ${JSON.stringify(lists)} } }; const _ik = () => __I; const _ikSt = () => ({});
-    const _hubCheckedAt = () => null; const _hubAge = () => null; const _hubAsked = () => []; const icS = () => ''; const progBar = () => ''; const _hubWk = () => 'all'; const _ikBanner = () => ''; const _hubBodyHtml = () => '';
+    const _hubCheckedAt = () => null; const _lkDay = (x) => x; const _hubAge = () => null; const _hubAsked = () => []; const icS = () => ''; const progBar = () => ''; const _hubWk = () => 'all'; const _ikBanner = () => ''; const _hubBodyHtml = () => '';
     const _ikModuleOn = () => false; const _ikConsentHelp = () => ''; const _lkSeen = (x) => x;`, ['_hubPage'])._hubPage();
   it('This week opens the newest consent date first', () => {
     const h = page({ 'consent|2026-11-14': {}, 'consent|2026-11-21': {}, 'intake|2026-11-28': {} });
     expect(h).toContain(`_cwOpen(&quot;consent&quot;,&quot;2026-11-21&quot;)`);
-    expect(h).toContain(">Open this week's sheet</button>");
+    expect(h).toContain('>Open sheet: 2026-11-21</button>');
   });
   it('only intake dates -> the newest intake date', () => {
     expect(page({ 'intake|2026-11-21': {}, 'intake|2026-11-28': {} })).toContain(`_cwOpen(&quot;intake&quot;,&quot;2026-11-28&quot;)`);
   });
   it('no dates -> no button', () => {
-    expect(page({})).not.toContain('This week');
+    expect(page({})).not.toContain('Open sheet');
   });
 });
 
