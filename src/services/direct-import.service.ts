@@ -40,7 +40,7 @@ function sizeOf(file: AttendanceFile, leader: RegExp): number {
 
 export interface DirectImportDeps {
   link: Pick<ILinkRepository, 'listConsoles'>;
-  imports: Pick<IImportRepository, 'findById' | 'findByType' | 'findAll'>;
+  imports: Pick<IImportRepository, 'findById' | 'findByType' | 'findAll' | 'stamp'>;
   lifegroups: Pick<ILifegroupRepository, 'findRoll'>;
   settings: Pick<ISettingsRepository, 'getSettings'>;
   importService: Pick<ImportService, 'importServiceCsv' | 'importGroupCsv'>;
@@ -88,6 +88,7 @@ export function makeDirectImportService(d: DirectImportDeps) {
     if (!file) throw refuse(req.csv.trim().includes('\n') ? 'IMPORT_UNREADABLE' : 'IMPORT_EMPTY'); // one line = a header and no rows
     if (file.type !== req.type) throw refuse('IMPORT_WRONG_TYPE');
 
+    const stamp = await d.imports.stamp(); // before the limit checks: an import saved after this makes the importer answer busy
     const sameKind = await d.imports.findByType(kind); // newest first
     if (!req.byHand) {
       // Any import in the window, not only the newest: a late retry must not undo a newer import by hand.
@@ -103,7 +104,7 @@ export function makeDirectImportService(d: DirectImportDeps) {
     if (sentToday.length >= MAX_PER_DAY) throw refuse('IMPORT_DAILY_CAP');
 
     try {
-      const opts = { importId: req.uploadId };
+      const opts = { importId: req.uploadId, stamp };
       const { importId: _id, type: _type, rowCount: _rows, report, ...counts } = file.type === 'groups'
         ? await d.importService.importGroupCsv(CONSOLE, { groups: file.groups }, req.filename, opts)
         : await d.importService.importServiceCsv(CONSOLE, file.rows, req.filename, opts);

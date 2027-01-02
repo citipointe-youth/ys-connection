@@ -160,9 +160,10 @@ export interface ImportHistoryEntry {
 }
 
 export interface ImportService {
-  /** importId: the id the import record gets; one already used is refused as busy. */
-  importServiceCsv(actor: Actor, rows: unknown[], filename: string, opts?: { importId?: string }): Promise<ImportResult>;
-  importGroupCsv(actor: Actor, payload: unknown, filename: string, opts?: { importId?: string }): Promise<GroupImportResult>;
+  /** importId: the id the import record gets; one already used is refused as busy. stamp: imports.stamp() taken before the caller's own checks,
+   *  so an import saved since then is refused as busy too. */
+  importServiceCsv(actor: Actor, rows: unknown[], filename: string, opts?: { importId?: string; stamp?: string }): Promise<ImportResult>;
+  importGroupCsv(actor: Actor, payload: unknown, filename: string, opts?: { importId?: string; stamp?: string }): Promise<GroupImportResult>;
   listHistory(actor: Actor): Promise<ImportHistoryEntry[]>;
   deleteImport(actor: Actor, id: string): Promise<void>;
   clearHistory(actor: Actor): Promise<void>;
@@ -314,7 +315,7 @@ export function makeImportService(
         throw new BadRequestError('No data rows provided');
       }
 
-      const stamp = await importRepo.stamp(); // before every other read: assertAlone compares it
+      const stamp = opts?.stamp ?? await importRepo.stamp(); // before every other read: assertAlone compares it
       // Two reads upfront — parallel
       const [settings, allStudents] = await Promise.all([
         settingsRepo.getSettings(),
@@ -632,7 +633,7 @@ export function makeImportService(
       const { groups } = parsed.data;
       if (groups.length === 0) throw new BadRequestError('No groups found in upload');
 
-      const stamp = await importRepo.stamp(); // before every other read: assertAlone compares it
+      const stamp = opts?.stamp ?? await importRepo.stamp(); // before every other read: assertAlone compares it
       // Everything this import needs to read, in one round-trip instead of two
       // separate sequential batches (sessions/attendance used later for the term
       // split). Read BEFORE the delete+write phase below — none of these tables

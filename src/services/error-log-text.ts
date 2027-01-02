@@ -73,6 +73,16 @@ export const TEXT: Record<string, Entry> = {
   'auto-run-error': ['now', 'The Friday auto save and texts did not run.', 'Open Consents and run it by hand.'],
   'intake-purge-open': ['later', ['{n} old form was removed without being done.', '{n} old forms were removed without being done.'], 'Forms older than 8 weeks are removed. Check Elvanto for those families.'],
   'svc6m-failed': ['later', 'Recent youth attendance could not be counted.', 'Held consent forms show no attendance. It is tried again at the next save.'],
+  // X2: an attendance file the console sent straight to this app was refused.
+  UNKNOWN_CONSOLE: ['later', 'An attendance file came from a console this app does not know', `Restart the console on the church PC, then send the file again.${TELL}`],
+  IMPORT_TOO_LARGE: ['later', 'An attendance file was over 4 MB, so it was refused', 'Export a shorter date range from Elvanto and import that.'],
+  IMPORT_UNREADABLE: ['later', 'An attendance file could not be read, so it was refused', 'Export the attendance report from Elvanto again and import that.'],
+  IMPORT_WRONG_TYPE: ['later', 'A service file was sent as lifegroups, or the other way round', 'Send each file again as its own kind.'],
+  IMPORT_EMPTY: ['later', 'An attendance file had no attendance in it, so it was refused', 'Check the report in Elvanto has ticks, then export and import it again.'],
+  IMPORT_HALF_SIZE: ['now', 'An attendance file was under half the size of the last one, so it was refused', 'Clear any filter on the report in Elvanto. If the small file is right, run it by hand.'],
+  IMPORT_DAILY_CAP: ['later', 'The console sent over 20 attendance files in a day, so the rest were refused', 'Wait until tomorrow, or import the file on the Import screen.'],
+  IMPORT_ID_REUSED: ['later', 'A different attendance file was sent under an old upload number', 'Run that import again from the console.'],
+  IMPORT_BUSY: ['fyi', 'Two attendance imports ran at once, so one was refused', 'If the newest attendance is missing, import that file again.'],
   // 6.2 Elvanto link sweeps/results and reconcile
   // D1 (2026-10-24): unclear and lease-lost are live counts per type (setCount), so they carry {n}.
   unclear: ['now', ['{type} sent but Elvanto never confirmed it', '{n} {type} actions sent but Elvanto never confirmed them'], UNCLEAR_FIX],

@@ -253,6 +253,14 @@ describe('refusals', () => {
     await t.refused(await t.send(csv), 'IMPORT_BUSY', 409);
     expect(await t.repos.imports.findAll()).toHaveLength(1);
   });
+  it.each(files)('%s: another import saved between the limit checks and the import\'s own reads', async (_n, csv) => {
+    const t = await setup();
+    const all = t.repos.imports.findAll.bind(t.repos.imports); // the last limit check
+    vi.spyOn(t.repos.imports, 'findAll').mockImplementationOnce(async () => { const old = await all(); await t.record({ rowCount: 500 }); return old; });
+    await t.refused(await t.send(csv), 'IMPORT_BUSY', 409);
+    expect(await all()).toHaveLength(1);
+    expect(await t.repos.students.findAllWithGraduated()).toEqual([]);
+  });
   it('busy because this very upload has just been saved: its saved counts', async () => {
     const t = await setup(), uploadId = randomUUID();
     const real = t.services.importService.importServiceCsv;

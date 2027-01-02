@@ -1,5 +1,6 @@
 import { env } from './config/env';
 import { dedupeReads } from './utils/inflight-dedupe';
+import { bindImportRepos } from './repositories/supabase/with-transaction';
 
 import {
   InMemoryUserRepository,
@@ -359,9 +360,14 @@ export async function buildContainer(): Promise<Container> {
     routingFromEnv(undefined, (n) => routingUsage.add(brisbaneMonth(new Date()), n)), dnc, { link, routingUsage,
     // F4: newYouth is built below; the arrow reads it at call time (same late binding as afterImport).
     newYouth: { sendBusConsent: (actor, input) => newYouth.sendBusConsent(actor, input) } });
-  const importService = makeImportService(students, serviceSessions, serviceAttendance, imports, settings, lifegroups, lifegroupWeeks, lifegroupAttendance, leaders, useSupabase ? sql : null,
+  // X2: the importer reads through its own repositories. Joining a shared read (dedupeReads above) begun before the last import saved would
+  // give it old rows after its stamp, and it would add the same student twice. Memory mode shares no reads.
+  const own = useSupabase ? { ...bindImportRepos(sql), settings: new SupabaseSettingsRepository(sql), link: new SupabaseLinkRepository(sql) }
+    : { students, leaders, sessions: serviceSessions, attendance: serviceAttendance, lifegroups, lifegroupWeeks, lifegroupAttendance, lifegroupLeaderAttendance, imports, settings, link };
+  const importService = makeImportService(own.students, own.sessions, own.attendance, own.imports, own.settings, own.lifegroups, own.lifegroupWeeks,
+    own.lifegroupAttendance, own.leaders, useSupabase ? sql : null,
     (kind) => afterImport(kind),
-    async () => groupIdsByName(await link.groups()), lifegroupLeaderAttendance);
+    async () => groupIdsByName(await own.link.groups()), own.lifegroupLeaderAttendance);
   const settingsSvc = makeSettingsService(settings, audit, users, () => intake.off(), phones);
   const admin = makeAdminService(
     students, leaders, connections,

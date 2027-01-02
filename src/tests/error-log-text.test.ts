@@ -27,6 +27,12 @@ describe('error-log-text', () => {
     for (const r of REASONS) if (!NON_REFUSALS.has(r)) expect(TEXT[r], r).toBeDefined();
   });
 
+  it('X2: every refusal of an attendance file has its own text', () => {
+    for (const c of ['UNKNOWN_CONSOLE', 'IMPORT_TOO_LARGE', 'IMPORT_UNREADABLE', 'IMPORT_WRONG_TYPE', 'IMPORT_EMPTY', 'IMPORT_HALF_SIZE', 'IMPORT_DAILY_CAP',
+      'IMPORT_ID_REUSED', 'IMPORT_BUSY']) expect(textFor('server', c, 'POST /sync/import', 400).line1, c).not.toMatch(/no description/);
+    expect(TEXT['IMPORT_HALF_SIZE']![2]).toMatch(/by hand/);
+  });
+
   it('labels: every action type has a label; unknown types and batch kinds read "Elvanto link action"', () => {
     for (const t of ACTION_TYPES) expect(textFor('link', 'unclear', t, null).line1).not.toMatch(/Elvanto link action|\{|undefined/);
     expect(textFor('link', 'unclear', 'unknown', null).line1).toBe('Elvanto link action sent but Elvanto never confirmed it');
