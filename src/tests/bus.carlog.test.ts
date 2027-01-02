@@ -399,7 +399,7 @@ describe('LL-2 log a lift on another day', () => {
     await expect(f.svc.logLift(me, { date: WED, studentIds: [] })).rejects.toMatchObject({ statusCode: 400 });
     await expect(f.svc.logLift(me, { date: '2026-09-20', studentIds: ['s1'] })).rejects.toMatchObject({ statusCode: 400 });
     await expect(f.svc.logLift(me, { date: '2026-10-10', studentIds: ['s1'] })).rejects.toMatchObject({ statusCode: 400 });
-    await expect(f.svc.logLift(me, { date: '2026-10-09', studentIds: ['s1'] })).rejects.toMatchObject({ statusCode: 400, message: 'Use the Board for tonight' });
+    await expect(f.svc.logLift(me, { date: '2026-10-09', studentIds: ['s1'] })).rejects.toMatchObject({ statusCode: 400, message: 'Use All cars for tonight' });
     await expect(f.svc.logLift(f.admin, { date: WED, studentIds: ['s1'] })).rejects.toMatchObject({ statusCode: 400 }); // no "I am"
     await expect(f.svc.logLift(me, { date: WED, studentIds: ['nope'] })).rejects.toMatchObject({ statusCode: 404 });
     expect(await f.bus.getRunByDate(WED)).toBeNull(); // nothing created by a refused call

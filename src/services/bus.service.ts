@@ -1743,7 +1743,7 @@ export function makeBusService(bus: IBusRepository, students: IStudentRepository
       const dow = c.structure.serviceDayOfWeek, today = localDay(ctx.localNow);
       if (!realDate(v.date)) throw new BadRequestError('Bad date');
       if (v.date < addDays(today, -14) || v.date > today) throw new BadRequestError('Pick a date in the last 14 days');
-      if (v.date === currentRunDate(ctx.localNow, dow)) throw new BadRequestError('Use the Board for tonight');
+      if (v.date === currentRunDate(ctx.localNow, dow)) throw new BadRequestError('Use All cars for tonight');
       const driver = v.driverLeaderId ?? selfLeaderId(ctx);
       if (!driver) throw new BadRequestError('Choose who drove');
       if (!(await leaders.findById(driver))) throw new NotFoundError('Leader not found');

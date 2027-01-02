@@ -139,8 +139,9 @@
     },
     "bus": [
      "h:Drop home · d",
+     "busHowTo()",
      "busMore()",
-     "h:Board",
+     "h:All cars",
      "h:I'm driving tonight"
     ],
     "adminTabs": [
@@ -412,8 +413,9 @@
     },
     "bus": [
      "h:Drop home · d",
+     "busHowTo()",
      "busMore()",
-     "h:Board",
+     "h:All cars",
      "h:I'm driving tonight"
     ]
    },
@@ -503,8 +505,9 @@
     },
     "bus": [
      "h:Drop home · d",
+     "busHowTo()",
      "busMore()",
-     "h:Board",
+     "h:All cars",
      "h:I'm driving tonight"
     ]
    },
@@ -559,16 +562,18 @@
     },
     "bus": [
      "h:Drop home · d",
+     "busHowTo()",
      "busMore()",
-     "h:Board",
+     "h:All cars",
      "h:I'm driving tonight"
     ]
    },
    "leader (bus coordinator)": {
     "bus": [
      "h:Drop home · d",
+     "busHowTo()",
      "busMore()",
-     "h:Board",
+     "h:All cars",
      "h:I'm driving tonight"
     ]
    }

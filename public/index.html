@@ -739,6 +739,9 @@ button:focus-visible,.btn:focus-visible,.fc:focus-visible,.tbbtn:focus-visible,.
 .bus-tile .bt-label{font-size:13.5px;font-weight:700;line-height:1.2}
 .bus-tile .bt-count{font-size:11.5px;color:var(--ink-2);font-weight:600;text-align:center}
 .bus-head-act{display:flex;align-items:center;gap:6px;flex-shrink:0}
+.how{list-style:none;margin:0;padding:0}.how>li{margin-bottom:12px}.how-w{display:flex;align-items:center;gap:8px;font-size:var(--f-15);margin-bottom:6px}
+.how-pic{padding:10px;background:var(--page);border:1px solid var(--line);border-radius:var(--r);pointer-events:none}.how-pic>*{margin:0}.how-pic .tbbtn.how-tap{outline-offset:-3px}
+.how-q{width:26px;height:26px;border:2px solid var(--accent);border-radius:50%;color:var(--accent-press);font-size:var(--f-15);font-weight:800;display:flex;align-items:center;justify-content:center}.how-tap{outline:3px solid var(--warn);outline-offset:2px}
 /* impeccable 2026-10-24 #6: the header row wraps, so the admin's Bus settings gear stays on screen at 390 and 360px. */
 .bus-head{flex-wrap:wrap}.bus-head .bus-head-act{flex-wrap:wrap;justify-content:flex-end;margin-left:auto}
 /* Phone-tight layout: narrower gutters/cards, one-line title, tabs share the row instead of scrolling off. */
@@ -792,7 +795,7 @@ button:focus-visible,.btn:focus-visible,.fc:focus-visible,.tbbtn:focus-visible,.
    instead of the 110px cap that multi-list sheets (Edit vehicle, Your car) need. */
 .mo-box.bus-fill{display:flex;flex-direction:column;max-height:min(85dvh,100%)}
 .mo-box.bus-fill > *{flex-shrink:0} .mo-box.bus-fill > .mo-x{align-self:flex-end;margin-bottom:-28px} /* beside the title, as on every other sheet */
-.mo-box.bus-fill > .bus-checks{flex:1 1 auto;min-height:0;max-height:none}
+.mo-box.bus-fill > .bus-checks{flex:1 1 auto;min-height:96px;max-height:none}
 /* ── Car setup / Routes / My car (Task 7) ── */
 .veh-card{background:var(--surface);border-radius:var(--r);box-shadow:var(--sh-1);border:1px solid var(--line);padding:var(--s2) var(--s3);margin-bottom:var(--s2)}
 .veh-card.off{opacity:.55;padding-bottom:6px}
@@ -19514,7 +19517,7 @@ function _busSummaryHtml(v) {
 // BB-1: the second half of the switch. A driver sees "My car"; anyone else sees the ask.
 function _busSwitchHtml(v) {
   const on = (t) => (BUS.tab === t ? ' on' : '');
-  return `<div class="tbbar bus-switch"><button type="button" class="tbbtn${on('board')}" onclick="BUS.tab='board';renderBus()">Board</button>
+  return `<div class="tbbar bus-switch"><button type="button" class="tbbtn${on('board')}" onclick="BUS.tab='board';renderBus()">All cars</button>
     ${v.driving ? `<button type="button" class="tbbtn${on('mycar')}" onclick="BUS.tab='mycar';renderBus()">My car</button>`
       : `<button type="button" class="tbbtn${on('mycar')}" onclick="busDrivingSheet()">I'm driving tonight</button>`}</div>`;
 }
@@ -19538,6 +19541,7 @@ async function renderBus() {
   const undoMs = BUS.view.run.undoUntil ? Date.parse(BUS.view.run.undoUntil) - Date.now() : 0;
   if (undoMs > 0) BUS.undoTimer = setTimeout(() => { if (S.page === 'bus' && !_busEditing()) renderBus(); }, undoMs + 500);
   const v = BUS.view, u = S.user, isAdmin = u.role === 'admin';
+  _busHowToFirst(); // before "Who are you?", which waits for an open sheet
   // BB-13: Bus reads the device's "I am" (getMyLeaderId); unset, the "Who are you?" sheet opens once.
   if (!getMyLeaderId() && !BUS.iamAsked && !document.querySelector('#modal-root .mo')) { BUS.iamAsked = true; _lkIamPick(() => { BUS.myCar = null; busRefresh(); }); }
   // BB-12: a driver lands on My car, everyone else on Board (no login lands on Car setup). Past and Forms open from More.
@@ -19552,12 +19556,35 @@ async function renderBus() {
   setApp(`<div class="pg bus-pg">
     <div class="ph bus-head" style="display:flex;align-items:center;justify-content:space-between;gap:8px">
       <div><div class="ph-title">${esc('Drop home · ' + date)}</div>${v.run.readOnly ? '<div class="ph-sub">finished</div>' : ''}</div>
-      <div class="bus-head-act"><button type="button" class="btn-icon" aria-label="More" onclick="busMore()">${icN('kebab')}</button></div></div>
+      <div class="bus-head-act"><button type="button" class="btn-icon" aria-label="How to use" onclick="busHowTo()"><span class="how-q">?</span></button><button type="button" class="btn-icon" aria-label="More" onclick="busMore()">${icN('kebab')}</button></div></div>
     ${isAdmin ? _busRoutingLine(v.google) : ''}
     ${_busSwitchHtml(v)}
     ${isAdmin && v.google && v.google.state !== 'on' ? `<div class="alert al-warn">${esc(v.google.text)}</div>` : ''}
     ${last || BUS.tab === 'board' ? `<div class="bus-last"><span>${last}</span>${BUS.tab === 'board' ? _busSuburbsChipHtml() : ''}</div>` : ''}
     ${body}</div>`);
+}
+// 2 Jan 2027: How to use. Opens once per phone, then from the ? in the header. The pictures are the screen's own parts with made-up names, so they
+// never go stale; each is inert and hidden from screen readers (the words say it all).
+function _busHowToHtml() {
+  const tap = (h) => h.replace('class="', 'class="how-tap '); // the ring goes on the first element of h
+  const btn = (c, h) => `<button type="button" class="btn ${c} btn-full">${h}</button>`;
+  const stu = [{ id: 'a', name: 'Sam Sample', grade: 8 }, { id: 'b', name: 'Alex Dummy', grade: 9 }];
+  const car = `<div class="veh-card bus-blk"><div class="veh-top"><span class="car-dot" style="background:${_busCarColour(0)}"></span><div class="veh-name">Blue Car</div><span class="bus-n">2/4</span></div>
+    <div class="bus-kchips">${tap(_busKChip(stu[0], false))}${_busKChip(stu[1], false)}</div></div>`;
+  const steps = [
+    ['Driving? Tap <b>I\'m driving tonight</b>, then your car.', `<div class="tbbar bus-switch"><button type="button" class="tbbtn on">All cars</button>${tap('<button type="button" class="tbbtn">I\'m driving tonight</button>')}</div>`],
+    ['Car not showing? Tap <b>Add a car</b>, then pick it.', tap(btn('btn-secondary', icS('plus') + ' Add a car'))],
+    ['To move a student, tap their name, then the new car.', car],
+    ['Leaving? In <b>My car</b>, tap <b>Log &amp; navigate</b>.', tap(btn('btn-primary', icS('map') + ' Log &amp; navigate'))],
+    ['Tick each student when they are home.', `<div class="route-row"><div class="stop-num">1</div><div class="route-main"><div class="route-name">Sam Sample</div></div><label class="cbx-row how-tap"><input type="checkbox" checked></label></div>`]];
+  return `<div class="mo-title">How to use Drop home</div><ol class="how">${steps.map(([w, pic], i) => `<li><div class="how-w"><span class="stop-num">${i + 1}</span><span>${w}</span></div><div class="how-pic" inert aria-hidden="true">${pic}</div></li>`).join('')}</ol>
+    <div class="bus-sheet-actions"><button type="button" class="btn btn-primary" onclick="closeModal()">Got it</button></div>`;
+}
+function busHowTo(then) { modal(_busHowToHtml(), then); }
+function _busHowToFirst() {
+  if (!matchMedia('(max-width:599.98px)').matches || document.querySelector('#modal-root .mo')) return;
+  try { if (localStorage.getItem('yap_bus_howto')) return; localStorage.setItem('yap_bus_howto', '1'); } catch (e) { return; } // no storage: never nag
+  busHowTo(() => setTimeout(() => { if (S.page === 'bus') renderBus(); }, 250)); // then "Who are you?" if it is still needed
 }
 // A-17 (BB-4, BB-6, BB-7, BB-16 display): the Board. One block per car, "Needs a car" first. Chips are first name + last initial.
 // "Sam Lee" -> "Sam L"; one word stays as it is; a name that is empty or null never throws.
@@ -19598,9 +19625,9 @@ function _busBlockHtml(v, rv, riders, suburbs) {
   const isBus = rv.kind === 'bus', over = isBus ? riders.length - rv.capacity : 0;
   const n = isBus ? `${riders.length}${over > 0 ? ` · Over by ${over}` : ''}` : `${riders.length}/${rv.capacity}`;
   const names = (rv.leaderNames || []).map((x) => esc(x)).join(', ');
-  const ldr = isBus ? '' : `<div class="bus-ldr">${names || '<span class="bus-noldr">No leader yet</span>'}</div>`;
-  const tools = isBus ? '' : `<label class="swtch on"><input type="checkbox" checked aria-label="${esc(rv.name + ' is running tonight')}" onchange="busToggleVeh(this,'${rv.id}',this.checked)"></label>
-      ${rv.vehicleId ? `<button type="button" class="btn-icon" aria-label="${esc('Edit ' + rv.name)}" onclick="busEditVehicle('${rv.vehicleId}')">${icS('edit')}</button>` : ''}`;
+  const ldr = isBus ? '' : `<div class="bus-ldr">${names || (v.run.readOnly || !rv.vehicleId ? '<span class="bus-noldr">No leader yet</span>'
+    : `<button type="button" class="btn btn-secondary btn-sm" aria-label="${esc('Add a leader to ' + rv.name)}" onclick="busEditVehicle('${rv.vehicleId}')">${icS('plus')} Leader</button>`)}</div>`;
+  const tools = isBus ? '' : `${rv.vehicleId ? `<button type="button" class="btn-icon" aria-label="${esc('Edit ' + rv.name)}" onclick="busEditVehicle('${rv.vehicleId}')">${icS('edit')}</button>` : ''}`;
   return `<div class="veh-card bus-blk"><div class="veh-top"><span class="car-dot" style="background:${isBus ? 'var(--ink-3)' : _busCarColour(rv.colourIndex)}"></span>
       <div class="veh-name">${esc(rv.name)}</div><span class="bus-n">${esc(n)}</span>${tools}</div>${ldr}${wrow}<div class="bus-kchips">${chips}</div></div>`;
 }
@@ -19610,7 +19637,7 @@ function _busBoardHtml() {
   const cars = (v.vehicles || []).filter((rv) => rv.running && (v.busCharter || rv.kind !== 'bus'));
   const need = riders.filter((r) => !r.runVehicleId || !cars.some((rv) => rv.id === r.runVehicleId));
   const blocks = (need.length ? _busBlockHtml(null, null, need, suburbs) : '') + cars.map((rv) => _busBlockHtml(v, rv, riders.filter((r) => r.runVehicleId === rv.id), suburbs)).join('');
-  return `${_busSummaryHtml(v)}${v.run.readOnly ? '' : _busSearchBoxHtml()}<div class="bus-board">${blocks}</div>${v.run.readOnly ? '' : `<div class="bus-links"><button type="button" class="btn btn-secondary btn-sm" onclick="busCarSheet()">+ Car</button><button type="button" class="btn btn-secondary btn-sm" onclick="busMore()">More</button></div>`}${_busBarHtml(v)}`;
+  return `${_busSummaryHtml(v)}${v.run.readOnly ? '' : _busSearchBoxHtml()}<div class="bus-board">${blocks}</div>${v.run.readOnly ? '' : `<button type="button" class="btn btn-secondary btn-full" onclick="busCarSheet()">${icS('plus')} Add a car</button>`}${_busBarHtml(v)}`;
 }
 // BB-6: tapping a chip opens the move tray: one button per running car, a full car greyed, "Needs a car" last. Ids only go through onclick.
 function busChipTap(riderId) {
@@ -19652,7 +19679,7 @@ function busNotComing(riderId, btn) {
 function _busBarHtml(v) {
   const ro = !!v.run.readOnly, n = ro || BUS.filling ? 0 : (v.fillable || 0);
   return `<div class="bus-bar"><button type="button" class="btn btn-primary btn-sm bus-bar-fill" ${n ? '' : 'disabled'} onclick="busFill()">Fill seats (${n})</button>
-    <button type="button" class="btn btn-secondary btn-sm" ${ro ? 'disabled' : ''} onclick="busSuggest()">Suggest</button>
+    <button type="button" class="btn btn-secondary btn-sm" ${ro ? 'disabled' : ''} onclick="busSuggest()">Suggest moves</button>
     <button type="button" class="btn btn-secondary btn-sm" onclick="busMap()">Map</button></div>`;
 }
 // T8: the Suburbs toggle is a small chip on the Last change line (per device, see _busSuburbsOn).
@@ -19695,7 +19722,7 @@ function _busSuggestHtml() {
       return `<div class="li bus-sg-row"><div class="li-body">${_busSgSentence(m)}</div>${done ? '<span class="chip c-success">Moved</span>'
         : `<button type="button" class="btn btn-primary btn-sm" ${stale || sg.moving ? 'disabled' : ''} onclick="busSuggestMove('${m.riderId}')">Move</button>
            <button type="button" class="btn-icon" aria-label="Hide this suggestion" onclick="busSuggestHide('${m.riderId}')">${icS('xmark')}</button>`}</div>`;
-    }).join('') + (stale ? '<div class="card-sub">The board changed. Tap Suggest moves again for fresh ideas.</div>' : '') : '<div class="card-sub">No more suggestions.</div>';
+    }).join('') + (stale ? '<div class="card-sub">The cars changed. Tap Suggest moves again for fresh ideas.</div>' : '') : '<div class="card-sub">No more suggestions.</div>';
   }
   return `${body}<div class="card-sub bus-sg-foot">Nothing moves until you tap Move.</div>`;
 }
@@ -19739,17 +19766,42 @@ async function busMap() {
   const el = document.getElementById('bus-map'); if (!el) return;
   el.outerHTML = u ? `<img class="an-map" src="${esc(u)}" alt="Map of tonight's cars">` : `<div class="an-map an-map-empty">${esc(msg)}</div>`;
 }
-// BB-10: "+ car". Name, Total seats (Y9), Last stop (optional), Leader. Two calls in order: the car (POST /bus/vehicles), then its leader
-// (PATCH /bus/run/vehicles/:id). If the second fails the car stays and the sheet offers Retry on the leader only.
+// 2 Jan 2027: "+ Add a car" lists the saved cars that are off tonight (one tap puts one on), then "+ New car". Same row in "Which car are you driving?".
+function _busCarRow(x, fn, sub) {
+  return `<button type="button" class="li bus-move" onclick="${fn}('${esc(x.id)}')"><span class="car-dot" style="background:${_busCarColour(x.colourIndex)}"></span>
+    <span class="li-body">${esc(x.name)}<span class="li-sub" style="display:block">${esc(sub)}</span></span></button>`;
+}
 function busCarSheet() {
+  const off = ((BUS.view && BUS.view.vehicles) || []).filter((x) => !x.running && x.kind !== 'bus');
+  if (!off.length) { busNewCarSheet(); return; }
+  modal(`<div class="mo-title">Add a car</div>${off.map((x) => _busCarRow(x, 'busCarOn', `${x.capacity} seat${x.capacity === 1 ? '' : 's'}`)).join('')}
+    <button type="button" class="btn btn-secondary btn-full" style="margin-top:12px" onclick="busNewCarSheet('busCarSheet')">${icS('plus')} New car</button>`);
+}
+function _busBackText(name, res) { // turning a car on brings back the students it carried last time
+  const n = res && res.pulledBack;
+  return n ? `${name} added · ${n} student${n === 1 ? '' : 's'} back in it` : `${name} added`;
+}
+function busCarOn(id) {
+  const rv = BUS.view.vehicles.find((x) => x.id === id);
+  if (!rv) return Promise.resolve();
+  return _once('car:' + id, async () => {
+    try { const res = await _busSend('PATCH', '/bus/run/vehicles/' + id, { running: true }); closeModal(); toast(_busBackText(rv.name, res)); }
+    catch (e) { toastErr(e.message); busRefresh(); }
+  });
+}
+// BB-10: a new car. Name, Total seats (Y9), Last stop (optional), Leader. Two calls in order: the car (POST /bus/vehicles), then its leader
+// (PATCH /bus/run/vehicles/:id). If the second fails the car stays and the sheet offers Retry on the leader only.
+// back: the list sheet this opened from ('busCarSheet' | 'busDrivingSheet'). From the driving sheet the leader is already me.
+function busNewCarSheet(back) {
   const leaders = ((BUS.view && BUS.view.leaders) || []).slice().sort((a, b) => String(a.name).localeCompare(String(b.name)));
-  const opt = (l) => `<option value="${esc(l.id)}">${esc(l.name)}${l.gender === 'female' ? ' · female' : l.gender === 'male' ? ' · male' : ''}</option>`;
-  modal(`<div class="mo-title">Add a car</div>
+  const me = back === 'busDrivingSheet' ? getMyLeaderId() : null;
+  const opt = (l) => `<option value="${esc(l.id)}"${l.id === me ? ' selected' : ''}>${esc(l.name)}${l.gender === 'female' ? ' · female' : l.gender === 'male' ? ' · male' : ''}</option>`;
+  modal(`<div class="mo-title">New car</div>
     <div class="fg"><label class="fl" for="ac-name">Name</label><input class="fi" id="ac-name" autocomplete="off"></div>
     <div class="fg"><label class="fl" for="ac-seats">Total seats, leaders included</label><input class="fi" id="ac-seats" type="number" min="1" max="60" value="5"></div>
     <div class="fg"><label class="fl" for="ac-last">Last stop (optional)</label>${_busAcField('ac-last', '', null, 'Street address, suburb')}</div>
     <div class="fg"><label class="fl" for="ac-leader">Leader</label><select class="fs" id="ac-leader"><option value="">No leader yet</option>${leaders.map(opt).join('')}</select></div>
-    <div class="bus-sheet-actions"><button type="button" class="btn btn-secondary" onclick="closeModal()">Cancel</button>
+    <div class="bus-sheet-actions"><button type="button" class="btn btn-secondary" onclick="${back ? back + '()' : 'closeModal()'}">${back ? 'Back' : 'Cancel'}</button>
       <button type="button" class="btn btn-primary" onclick="busSaveNewCar(this)">Add car</button></div>`);
 }
 async function busSaveNewCar(btn) {
@@ -19771,7 +19823,7 @@ async function busSaveNewCar(btn) {
 async function _busCarLeader(vehicleId, carName, leaderId) {
   const rv = ((BUS.view && BUS.view.vehicles) || []).find((x) => x.vehicleId === vehicleId);
   try {
-    if (!rv) throw new Error("The car is not on tonight's board yet");
+    if (!rv) throw new Error("The car is not on tonight's list yet");
     await _busSend('PATCH', '/bus/run/vehicles/' + rv.id, { leaderIds: [leaderId] });
     closeModal(); toast(`${carName} added`);
   } catch (e) {
@@ -19786,17 +19838,22 @@ function busRetryCarLeader(vehicleId, leaderId) { const r = BUS.carRetry; if (r 
 // BB-1/BB-12: "I'm driving tonight" asks which car, then puts "I am" on it as a leader. Unset "I am": the name pick first.
 function busDrivingSheet() {
   if (!getMyLeaderId()) { _lkIamPick(() => { BUS.myCar = null; busRefresh().then(busDrivingSheet); }); return; }
-  const v = BUS.view, cars = (v.vehicles || []).filter((x) => x.running && x.kind !== 'bus');
-  const rows = cars.map((x) => `<button type="button" class="li bus-move" onclick="busDriveCar('${esc(x.id)}')"><span class="car-dot" style="background:${_busCarColour(x.colourIndex)}"></span>
-    <span class="li-body">${esc(x.name)}${x.leaderNames.length ? `<span class="li-sub" style="display:block">${esc(x.leaderNames.join(', '))}</span>` : ''}</span></button>`).join('');
-  modal(`<div class="mo-title">Which car are you driving?</div>${rows || '<div class="card-sub">No cars are running yet.</div>'}
-    <button type="button" class="btn btn-secondary btn-full" onclick="busCarSheet()">${icS('plus')} Add a car</button>`);
+  const cars = (BUS.view.vehicles || []).filter((x) => x.kind !== 'bus').sort((a, b) => b.running - a.running); // tonight's cars first
+  const sub = (x) => [x.running ? '' : 'Not on tonight', (x.leaderNames || []).join(', ')].filter(Boolean).join(' · ') || 'No leader yet';
+  modal(`<div class="mo-title">Which car are you driving?</div>${cars.map((x) => _busCarRow(x, 'busDriveCar', sub(x))).join('')}
+    <button type="button" class="btn btn-secondary btn-full" style="margin-top:12px" onclick="busNewCarSheet('busDrivingSheet')">${icS('plus')} New car</button>`);
 }
-async function busDriveCar(runVehicleId) {
+// A car that is off goes on in the same save, so its usual students come back to it.
+function busDriveCar(runVehicleId) {
   const me = getMyLeaderId(), rv = BUS.view.vehicles.find((x) => x.id === runVehicleId);
-  if (!me || !rv) return;
-  try { await _busSend('PATCH', '/bus/run/vehicles/' + runVehicleId, { leaderIds: [...new Set([...rv.leaderIds, me])] }); BUS.tab = 'mycar'; closeModal(); renderBus(); }
-  catch (e) { toastErr(e.message); }
+  if (!me || !rv) return Promise.resolve();
+  return _once('car:' + runVehicleId, async () => {
+    try {
+      const res = await _busSend('PATCH', '/bus/run/vehicles/' + runVehicleId, { leaderIds: [...new Set([...rv.leaderIds, me])], ...(rv.running ? {} : { running: true }) });
+      BUS.tab = 'mycar'; closeModal(); renderBus();
+      if (!rv.running) toast(_busBackText(rv.name, res));
+    } catch (e) { toastErr(e.message); }
+  });
 }
 // Y18: the car pills on My car. The Board is read again first, so a stale screen never writes an old leader list, fills a car
 // that went off, or moves a leader out of (or into) a car whose log is saved.
@@ -19820,12 +19877,12 @@ async function busSwapCar(id) {
   } catch (e) { toastErr(e.message); }
   finally { BUS.swapping = false; await busRefresh(); }
 }
-// BB-15: the More menu. Everyone: Cars tonight, Log a lift on another day. Admin and oversight: Past, Forms; admin: Bus settings.
+// BB-15: the More menu. Everyone: Log a lift on another day. Admin and oversight: Past, Forms; admin: Bus settings.
 function busMore() {
   const u = S.user, admin = u.role === 'admin', boss = admin || u.role === 'oversight';
   const row = (label, fn) => `<button type="button" class="li bus-move" onclick="closeModal();${fn}"><span class="li-body">${esc(label)}</span></button>`;
   modal(`<div class="mo-title">More</div>
-    ${row('Cars tonight', 'busCarsTonight()')}${row('Log a lift on another day', 'busLogLift()')}${boss ? row('Past', 'busOpenPast()') : ''}${boss && _modOn('busConsentForm') ? row('Forms', 'busOpenForms()') : ''}${admin ? row('Drop home settings', 'busSettings()') : ''}`);
+    ${row('Log a lift on another day', 'busLogLift()')}${boss ? row('Past', 'busOpenPast()') : ''}${boss && _modOn('busConsentForm') ? row('Forms', 'busOpenForms()') : ''}${admin ? row('Drop home settings', 'busSettings()') : ''}`);
 }
 
 // L7 G2-9: a driver's own past car logs, fetched on first open. Review S2: BUS.myLogs carries the "I am" it was
@@ -20110,27 +20167,6 @@ function _busMapsLinks(stops, church, car, churchPlaceId, fromHere) {
   });
 }
 
-async function busRunVeh(id, patch) { try { await _busSend('PATCH', '/bus/run/vehicles/' + id, patch); } catch (e) { toastErr(e.message); busRefresh(); } }
-// BB-14: Cars tonight. Every car on tonight's run with its on/off switch; a car that is off lives only here. Turning one on pulls back
-// the students it carried last time, or says it needs a leader first.
-function busCarsTonight() {
-  const v = BUS.view, ro = !!v.run.readOnly;
-  const rows = (v.vehicles || []).filter((x) => x.kind !== 'bus').map((x) => `<div class="li"><span class="car-dot" style="background:${_busCarColour(x.colourIndex)}"></span>
-    <div class="li-body"><div class="li-title">${esc(x.name)}</div><div class="li-sub">${esc((x.leaderNames || []).join(', ') || 'No leader yet')}</div></div>
-    <label class="swtch${x.running ? ' on' : ''}"><input type="checkbox" ${x.running ? 'checked' : ''} ${ro ? 'disabled' : ''} aria-label="${esc(x.name + ' is running tonight')}" onchange="busCarTonight(this,'${x.id}',this.checked)"></label></div>`).join('');
-  modal(`<div class="mo-title">Cars tonight</div>${rows || '<div class="card-sub">No cars yet.</div>'}
-    <div class="bus-sheet-actions"><button type="button" class="btn btn-secondary" onclick="closeModal()">Close</button></div>`);
-}
-async function busCarTonight(checkbox, runVehicleId, running) {
-  if (!running && _busRidersOnCar(runVehicleId) > 0) { busToggleVeh(checkbox, runVehicleId, false); return; } // its students go back to Needs a car: ask first
-  try {
-    const res = await _busSend('PATCH', '/bus/run/vehicles/' + runVehicleId, { running });
-    const rv = BUS.view.vehicles.find((x) => x.id === runVehicleId);
-    if (res && res.note) toast(res.note);
-    else if (res && res.pulledBack) toast(`${res.pulledBack} student${res.pulledBack === 1 ? '' : 's'} back in ${rv ? rv.name : 'the car'}`);
-  } catch (e) { toastErr(e.message); }
-  if (document.getElementById('mo-overlay')) busCarsTonight();
-}
 function busLogLift() {
   const today = _busToday(), min = _lkAddDays(today, -14);
   BUS.ll = { date: _lkAddDays(today, -1) < min ? today : _lkAddDays(today, -1), min, max: today, students: [], driver: '', note: '', q: '', hits: [], searching: false, err: null };
@@ -20193,34 +20229,28 @@ function busSaveLift(btn) {
   if (d.driver) body.driverLeaderId = d.driver;
   if (d.note) body.note = d.note;
   return _once(btn, async () => {
-    const res = await _busSend('POST', '/bus/lift-log', body); // a refusal reads "Use the Board for tonight", "Pick a date in the last 14 days", "Choose who drove"
+    const res = await _busSend('POST', '/bus/lift-log', body); // a refusal reads "Use All cars for tonight", "Pick a date in the last 14 days", "Choose who drove"
     const skipped = (res && res.skipped) || [], n = body.studentIds.length - skipped.length;
     BUS.ll = null; closeModal();
     toast(`Lift logged · ${fmtDay(d.date)} · ${n} student${n === 1 ? '' : 's'}${skipped.length ? '. Already in another car that night: ' + skipped.map((x) => _busShortName(x.name) + ' (' + x.car + ')').join(', ') : ''}`);
   }).catch(() => {}); // busy drew the error line under Save
 }
-// Task 2: turning a running car off would otherwise silently bounce its riders back to
-// Unassigned — confirm first when it actually has riders, reusing .mo-actions. Re-checks the
-// checkbox immediately (the modal is about to cover it anyway) so the UI doesn't show "off"
-// while still actually running until the next refresh.
+// Turning a car off sends its students back to Needs a car, so ask first when it has any.
 function _busRidersOnCar(runVehicleId) { return BUS.view.riders.filter((r) => r.runVehicleId === runVehicleId).length; }
-function busToggleVeh(checkbox, runVehicleId, running) {
-  if (!running) {
-    const n = _busRidersOnCar(runVehicleId);
-    if (n > 0) {
-      const rv = BUS.view.vehicles.find((x) => x.id === runVehicleId);
-      checkbox.checked = true;
-      // Review E11: name the bus riders who have no home address to fall back to.
-      const noHome = BUS.view.riders.filter((r) => r.runVehicleId === runVehicleId && r.noHome).map((r) => r.name);
-      modal(`<div class="mo-title">Turn off ${esc(rv.name)}?</div>
-        <div class="card-sub" style="margin-bottom:14px">${n === 1 ? 'Its 1 student goes' : `Its ${n} students go`} back to Needs a car${rv.kind === 'bus' ? ' at their home address' : ''}.${noHome.length
-          ? ` ${esc(noHome.join(', '))} ${noHome.length === 1 ? 'has' : 'have'} no home address yet.` : ''}</div>
-        <div class="mo-actions"><button class="btn btn-secondary" onclick="closeModal()">Cancel</button>
-        <button class="btn btn-danger" onclick="closeModal();busRunVeh('${runVehicleId}',{running:false})">Turn off</button></div>`);
-      return;
-    }
+function busCarOff(id, sure) {
+  const rv = BUS.view.vehicles.find((x) => x.id === id), n = _busRidersOnCar(id);
+  if (!rv) return Promise.resolve();
+  if (n && !sure) {
+    modal(`<div class="mo-title">Turn off ${esc(rv.name)}?</div>
+      <div class="card-sub" style="margin-bottom:14px">${n === 1 ? 'Its 1 student goes' : `Its ${n} students go`} back to Needs a car.</div>
+      <div class="mo-actions"><button class="btn btn-secondary" onclick="closeModal()">Cancel</button>
+      <button class="btn btn-danger" onclick="busCarOff('${esc(id)}', true)">Turn off</button></div>`);
+    return Promise.resolve();
   }
-  busRunVeh(runVehicleId, { running });
+  return _once('car:' + id, async () => {
+    try { await _busSend('PATCH', '/bus/run/vehicles/' + id, { running: false }); closeModal(); toast(`${rv.name} is off for tonight`); }
+    catch (e) { toastErr(e.message); busRefresh(); }
+  });
 }
 function _busEndsAtField(prefix, endsAt, endsAddress, tonightOnly, endsPlaceId, checked, keepHint) {
   // R19-U9: one section on the spacing tokens: 8px select -> address, 16px to the next section.
@@ -20248,6 +20278,7 @@ function busEditVehicle(vehicleId) {
     <div class="fg"><div class="fl">Leaders</div>
       <div class="sbar"><span class="si">${icS('search')}</span><input type="search" placeholder="Search leaders" aria-label="Search leaders" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" oninput="_busFilterChecks('ve-leaders', this.value)"></div>
       <div class="bus-checks" id="ve-leaders">${rows}</div></div>
+    ${rv.running && !v.run.readOnly ? `<button type="button" class="btn btn-secondary btn-full" onclick="busCarOff('${esc(rv.id)}')">Not driving tonight</button>` : ''}
     <div class="bus-sheet-actions"><button type="button" class="btn btn-secondary" onclick="closeModal()">Cancel</button>
       <button type="button" class="btn btn-primary" onclick="busSaveVehicle('${esc(vehicleId)}', this)">Save</button></div>
     <button type="button" class="btn btn-ghost btn-full bus-danger" onclick="busConfirmArchiveVehicle('${esc(vehicleId)}')">Archive car</button>`, null, { boxClass: 'bus-fill' });
@@ -20443,7 +20474,7 @@ async function _busAddrConfirm(who, name, onSaved) {
         try { res = await busy(btn, () => send().catch((e) => (e && e.status === 409 ? new Promise((x) => setTimeout(x, 5000)).then(send) : Promise.reject(e))), { done: null }); } catch (e) { return; } // busy drew the error line
         if (res && res.kept) { // Y21: tonight's row was not touched, so neither the added toast nor its Undo
           if (_stillSheet(hs)) closeModal();
-          toast(S.user && !['checkin', 'leader'].includes(S.user.role) ? `Already on tonight's list. To change tonight's stop, search ${String(nm).split(' ')[0]} on the Board.`
+          toast(S.user && !['checkin', 'leader'].includes(S.user.role) ? `Already on tonight's list. To change tonight's stop, search ${String(nm).split(' ')[0]} under All cars.`
             : "Already on tonight's list. Tell a Drop Home leader to change tonight's stop.", 9000);
           return;
         }

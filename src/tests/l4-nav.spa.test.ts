@@ -3,12 +3,13 @@ import { describe, expect, it } from 'vitest';
 import { extractFn, loadFns, loadIndexHtml } from './helpers/extract-fn';
 
 const html = loadIndexHtml();
-function nav(user: any, checkin = false) {
+function nav(user: any, checkin = false, prayers = true) {
   (globalThis as any).__l4u = user;
   (globalThis as any).__l4ci = checkin;
+  (globalThis as any).__l4pr = prayers;
   return loadFns(['_navItemsBase', 'moreItems', '_navSlots', 'navItems'], `
     var S = { user: globalThis.__l4u, settings: { ministryConfig: { modules: { notices: 'on', idChecks: 'off' } } } };
-    function _prayersOn() { return true; } function _busOn() { return false; } function _nyOn() { return false; }
+    function _prayersOn() { return !!globalThis.__l4pr; } function _busOn() { return false; } function _nyOn() { return false; }
     function _linkOn(f) { return !!globalThis.__l4ci && f === 'checkin'; } function _canImport() { return true; } function L(k) { return k; }
     function _isQO(u) { return u.role === 'oversight' && !!u.quad; } function _seesAll(u) { return u.role === 'admin' || (u.role === 'oversight' && !u.quad); }
   `, ['_navItemsBase', 'moreItems', 'navItems']);
@@ -55,6 +56,11 @@ describe('L4 T8 nav', () => {
     const f = nav(ROLES[2], true);
     expect(f.navItems().slice(0, 5).map((i: any) => i.id)).toEqual(['home', 'students', 'link-checkin', 'leaders', 'prayers']);
     expect(f.navItems()).toHaveLength(5);
+  });
+  it('2 Jan 2027: with Prayers off the quad bar is exactly four buttons, sharing the width', () => {
+    const f = nav(ROLES[2], true, false);
+    expect(f.navItems().map((i: any) => i.id)).toEqual(['home', 'students', 'link-checkin', 'leaders']);
+    expect(html).toMatch(/\.bot-nav>button\{[^}]*flex:1/);
   });
   it('with Check-in off the quad middle slot is Trends; still no More', () => {
     const f = nav(ROLES[2], false);

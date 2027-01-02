@@ -143,6 +143,7 @@ const HANDLER_ALLOW = new Set([
   // Whole handler bodies built from code, never data
   'act', 'click', 'on', 'js' /* _ikClBlocksHtml: built from _icJs and numbers */, 'opts.click(s)', '_navClick(it)', "here && m.id === 'new-youth' ? '' : m.open",
   'resetText', "v && v.driving ? \"BUS.tab='mycar';\" : ''" /* A-16 Home tile: fixed string chosen by whether you drive */, "_busOn() ? ' Drop Home Ministry past nights are kept as a safeguarding record.' : ''",
+  "back ? back + '()' : 'closeModal()'", // busNewCarSheet: back is a function name from its two callers' literals, never data
   // phoneLink cleans its own (quote and backslash stripped, then escaped; _smsHref encodes ')
   'd', 'fn', '_smsHref(d, defaultMsg)', '_smsHref(d, _fillSmsTemplate(customTpl, firstName))',
   // A nested template is one value to this scan: these were read by hand (ids only)

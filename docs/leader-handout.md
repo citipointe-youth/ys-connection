@@ -45,9 +45,19 @@ The phone remembers your name. Each leader uses their own phone.
 
 ## 6. Drop home
 
+**You are driving tonight**
+
+1. On **Home**, select **Drop Home Ministry**, then **I'm driving tonight**.
+2. Select your car. If it is not in the list, select **New car**.
+
+**Add a car**
+
+1. Under **All cars**, select **Add a car**.
+2. Select the car. If it is not in the list, select **New car**.
+
 **A student does not need a lift**
 
-1. On **Home**, select **Drop Home Ministry**, then **Board**.
+1. On **Home**, select **Drop Home Ministry**, then **All cars**.
 2. Select the student.
 3. Select **Not coming tonight**.
 

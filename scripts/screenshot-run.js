@@ -250,6 +250,7 @@ const SCREENS = [
   // With nobody picked on the device, Bus opens "Who are you?" once over the Board: shot on its own, then the Board without it.
   ['bus-whoami', (p) => ev(p, "BUS.iamAsked = false; go('bus')")],
   ['bus', (p) => ev(p, "BUS.iamAsked = true; go('bus')")],
+  ['bus-howto', (p) => ev(p, "BUS.iamAsked = true; go('bus'); busHowTo()")],
   // Jan round (Y5, Y18, Y39, Y9, Y21). The logged car and the kept answer are set on this phone only: the server keeps no such state to undo.
   ['bus-tray', busTray],
   ['bus-undo', async (p) => { await busTray(p); await tapText(p, 'Not coming tonight'); await p.getByText('is not coming tonight').waitFor({ timeout: 10000 }); }],
